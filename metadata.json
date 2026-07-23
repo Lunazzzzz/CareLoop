@@ -1,0 +1,6 @@
+{
+  "name": "CareLoop",
+  "description": "An AI-powered family caregiving coordination platform designed for adults caring for aging parents.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,147 @@
+{
+  "users": {
+    "elder-zhang": {
+      "id": "elder-zhang",
+      "email": "elder@careloop.com",
+      "name": "Lao Zhang",
+      "role": "elder",
+      "familyId": "zhang-family",
+      "age": 78,
+      "basicPreferences": "Prefers soft foods, enjoys morning tea at 8 AM and afternoon tea at 3 PM. Enjoys gardening in the sun.",
+      "optionalHealthConditions": "Mild arthritis in hands, hypertension.",
+      "passwordHash": "password"
+    },
+    "luna-zhang": {
+      "id": "luna-zhang",
+      "email": "luna.zhang@launchxsummer.com",
+      "name": "Luna Zhang",
+      "role": "caregiver",
+      "familyId": "zhang-family",
+      "passwordHash": "password"
+    },
+    "david-zhang": {
+      "id": "david-zhang",
+      "email": "david@careloop.com",
+      "name": "David Zhang",
+      "role": "caregiver",
+      "familyId": "zhang-family",
+      "passwordHash": "password"
+    }
+  },
+  "families": {
+    "zhang-family": {
+      "id": "zhang-family",
+      "name": "Zhang Family",
+      "joinCode": "ZHANG123"
+    }
+  },
+  "medications": [
+    {
+      "id": "med-1",
+      "familyId": "zhang-family",
+      "name": "Lisinopril",
+      "dosage": "10mg",
+      "frequency": "Once daily",
+      "reminderTime": "08:00"
+    },
+    {
+      "id": "med-2",
+      "familyId": "zhang-family",
+      "name": "Glucosamine",
+      "dosage": "1500mg",
+      "frequency": "With breakfast",
+      "reminderTime": "08:30"
+    }
+  ],
+  "appointments": [
+    {
+      "id": "app-1",
+      "familyId": "zhang-family",
+      "date": "2026-07-24",
+      "time": "10:00",
+      "doctorType": "Cardiologist Follow-up",
+      "assignedToId": "luna-zhang",
+      "assignedToName": "Luna Zhang"
+    },
+    {
+      "id": "app-2",
+      "familyId": "zhang-family",
+      "date": "2026-07-28",
+      "time": "14:30",
+      "doctorType": "Eye Exam",
+      "assignedToId": "david-zhang",
+      "assignedToName": "David Zhang"
+    },
+    {
+      "id": "app-3",
+      "familyId": "zhang-family",
+      "date": "2026-07-25",
+      "time": "09:30",
+      "doctorType": "Physical Therapy Session",
+      "assignedToId": "elder-zhang",
+      "assignedToName": "Lao Zhang"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "task-1",
+      "familyId": "zhang-family",
+      "name": "Pick up Lisinopril prescription from pharmacy",
+      "assignedToId": "luna-zhang",
+      "assignedToName": "Luna Zhang",
+      "dueDate": "2026-07-22",
+      "completed": true
+    },
+    {
+      "id": "task-2",
+      "familyId": "zhang-family",
+      "name": "Buy groceries (fresh spinach, soft tofu, bananas)",
+      "dueDate": "2026-07-23",
+      "completed": false
+    },
+    {
+      "id": "task-3",
+      "familyId": "zhang-family",
+      "name": "Drive elder to Cardiology follow-up appointment",
+      "assignedToId": "luna-zhang",
+      "assignedToName": "Luna Zhang",
+      "dueDate": "2026-07-24",
+      "completed": false
+    },
+    {
+      "id": "task-4",
+      "familyId": "zhang-family",
+      "name": "Call elder in the evening for a social check-in",
+      "assignedToId": "david-zhang",
+      "assignedToName": "David Zhang",
+      "dueDate": "2026-07-21",
+      "completed": false
+    },
+    {
+      "id": "task-5",
+      "familyId": "zhang-family",
+      "name": "15-minute gentle morning stretches & walk in garden",
+      "assignedToId": "elder-zhang",
+      "assignedToName": "Lao Zhang",
+      "dueDate": "2026-07-22",
+      "completed": false
+    },
+    {
+      "id": "task-6",
+      "familyId": "zhang-family",
+      "name": "Log afternoon blood pressure reading in journal",
+      "assignedToId": "elder-zhang",
+      "assignedToName": "Lao Zhang",
+      "dueDate": "2026-07-23",
+      "completed": false
+    }
+  ],
+  "dailySummaries": {
+    "zhang-family": [
+      {
+        "summary": "Today's update:\n- Medication reminders completed (Lisinopril & Glucosamine taken).\n- Scheduled cardiologist follow-up on Friday.\n- Checked in on arthritis pain (elder feels better today).",
+        "timestamp": "2026-07-20T20:00:00Z"
+      }
+    ]
+  }
+}
