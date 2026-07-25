@@ -143,5 +143,34 @@
         "timestamp": "2026-07-20T20:00:00Z"
       }
     ]
-  }
+  },
+  "notes": [
+    {
+      "id": "note-bj0ydiqjs",
+      "familyId": "zhang-family",
+      "senderId": "luna-zhang",
+      "senderName": "Luna Zhang",
+      "senderRole": "caregiver",
+      "message": "I won't be back home today, love you Dad!",
+      "timestamp": "2026-07-25T14:47:42.925Z"
+    },
+    {
+      "id": "note-1",
+      "familyId": "zhang-family",
+      "senderId": "mei-zhang",
+      "senderName": "Mei Zhang",
+      "senderRole": "observer",
+      "message": "Hi Dad! Wishing you a peaceful sunny morning in the garden. Sending so much love from Chicago! ❤️",
+      "timestamp": "2026-07-22T08:15:00Z"
+    },
+    {
+      "id": "note-2",
+      "familyId": "zhang-family",
+      "senderId": "david-zhang",
+      "senderName": "David Zhang",
+      "senderRole": "caregiver",
+      "message": "Have a wonderful afternoon Lao Zhang! Will bring over fresh fruit tomorrow.",
+      "timestamp": "2026-07-22T12:30:00Z"
+    }
+  ]
 }
