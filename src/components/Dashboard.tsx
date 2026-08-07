@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { User, Medication, Appointment, Task, AICareSummary } from '../types';
-import { Heart, Calendar, Clock, ClipboardList, Sparkles, AlertCircle, RefreshCw, CheckCircle, Shield } from 'lucide-react';
+import { User, Medication, Appointment, Task, AICareSummary, Family, BillingStatus } from '../types';
+import { Heart, Calendar, Clock, ClipboardList, Sparkles, AlertCircle, RefreshCw, CheckCircle, Shield, Crown } from 'lucide-react';
 import Tasks from './Tasks';
 import CalendarComponent from './Calendar';
 import Medications from './Medications';
 import FamilyNotesBoard from './FamilyNotesBoard';
+import { openPremiumCheckout } from '../services/billing';
 
 interface DashboardProps {
   user: User;
@@ -12,6 +13,8 @@ interface DashboardProps {
   appointments: Appointment[];
   tasks: Task[];
   summaries: AICareSummary[];
+  family: Family;
+  billingStatus: BillingStatus;
   onGenerateSummary: () => Promise<void>;
   onNavigate: (tab: string) => void;
   apiFetch: (url: string, options?: RequestInit) => Promise<any>;
@@ -24,6 +27,8 @@ export default function Dashboard({
   appointments,
   tasks,
   summaries,
+  family,
+  billingStatus,
   onGenerateSummary,
   onNavigate,
   apiFetch,
@@ -55,6 +60,8 @@ export default function Dashboard({
 
   const isElder = user.role === 'elder';
   const isObserver = user.role === 'observer';
+  const taskLimitText = billingStatus.limits.tasks === null ? 'Unlimited tasks' : `${billingStatus.usage.tasks}/${billingStatus.limits.tasks} tasks`;
+  const aiLimitText = billingStatus.limits.aiUpdatesPerDay === null ? 'Unlimited AI updates' : `${billingStatus.usage.aiUpdatesToday}/${billingStatus.limits.aiUpdatesPerDay} AI updates today`;
 
   return (
     <div className="space-y-6">
@@ -76,7 +83,7 @@ export default function Dashboard({
             </div>
             <p className="text-purple-100 text-sm max-w-xl">
               {isElder
-                ? "CareLoop AI is your warm companion. Reach out anytime with text or voice!"
+                ? "CareLoop Companion is your warm helper. Reach out anytime with text or voice!"
                 : isObserver
                 ? "Stay connected with Lao Zhang's daily health & happiness without caregiver task management."
                 : "CareLoop assists your family's coordination. Keep everyone synchronized, up to date, and prepared for daily care tasks."}
@@ -91,6 +98,32 @@ export default function Dashboard({
             Sync Logs
           </button>
         </div>
+      </div>
+
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div className="flex items-start gap-3">
+          <div className={`mt-0.5 rounded-xl p-2 ${billingStatus.isPremium ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-600'}`}>
+            <Crown className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-sm font-black text-slate-950">
+              {family.name} is on CareLoop {billingStatus.isPremium ? 'Premium' : 'Free'}
+            </p>
+            <p className="mt-1 text-xs font-semibold text-slate-500">
+              {taskLimitText} · {aiLimitText}
+            </p>
+          </div>
+        </div>
+        {!billingStatus.isPremium && (
+          <button
+            type="button"
+            onClick={() => openPremiumCheckout('monthly', { familyId: user.familyId, email: user.email })}
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-slate-950 px-4 text-xs font-black text-white transition hover:bg-teal-800 focus:outline-none focus:ring-2 focus:ring-teal-300"
+          >
+            Upgrade to Premium
+            <Crown className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
       {/* Segmented Sub-Tab Navigation inside Dashboard */}
@@ -164,7 +197,7 @@ export default function Dashboard({
                     className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg text-xs transition cursor-pointer"
                   >
                     <Sparkles className="h-3.5 w-3.5" />
-                    AI Copilot & Voice Check-In
+                    CareLoop Companion Check-In
                   </button>
                   {!isObserver && (
                     <button
@@ -344,7 +377,7 @@ export default function Dashboard({
               ← Back to Careboard Overview
             </button>
           </div>
-          <Tasks user={user} tasks={tasks} apiFetch={apiFetch} onRefreshData={onRefreshData} />
+          <Tasks user={user} tasks={tasks} billingStatus={billingStatus} apiFetch={apiFetch} onRefreshData={onRefreshData} />
         </div>
       )}
 

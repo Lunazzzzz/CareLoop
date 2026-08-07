@@ -1,0 +1,21 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="512" height="512" rx="112" fill="#FBF4EF"/>
+  <path d="M160 314C112 314 76 276 76 229C76 181 113 144 160 144C187 144 212 157 229 178L256 211L283 178C300 157 325 144 352 144C399 144 436 181 436 229C436 276 400 314 352 314C329 314 307 305 291 289L256 254L221 289C205 305 183 314 160 314Z" stroke="url(#careloopGradient)" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M160 185C137 185 119 204 119 229C119 254 137 273 160 273C171 273 181 269 189 261L256 194L323 261C331 269 341 273 352 273C375 273 393 254 393 229C393 204 375 185 352 185C339 185 327 191 318 202L256 276L194 202C185 191 173 185 160 185Z" fill="#FBF4EF"/>
+  <circle cx="160" cy="112" r="30" fill="#A98AD9"/>
+  <circle cx="352" cy="112" r="30" fill="#67D1B2"/>
+  <path d="M125 394H113C105 394 99 388 99 380C99 372 105 366 113 366H125" stroke="#323337" stroke-width="14" stroke-linecap="round"/>
+  <path d="M156 366C172 366 184 378 184 394C184 410 172 422 156 422C140 422 128 410 128 394C128 378 140 366 156 366Z" stroke="#323337" stroke-width="14"/>
+  <path d="M206 421V367H229" stroke="#323337" stroke-width="14" stroke-linecap="round"/>
+  <path d="M252 399H290C290 381 278 367 261 367C245 367 233 379 233 394C233 411 246 422 264 422C274 422 281 419 286 414" stroke="#323337" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M315 350V421" stroke="#A98AD9" stroke-width="14" stroke-linecap="round"/>
+  <path d="M340 394C340 378 352 366 368 366C384 366 396 378 396 394C396 410 384 422 368 422C352 422 340 410 340 394Z" stroke="#78C6D4" stroke-width="14"/>
+  <path d="M395 394C395 378 407 366 423 366C439 366 451 378 451 394C451 410 439 422 423 422C407 422 395 410 395 394Z" stroke="#67D1B2" stroke-width="14"/>
+  <path d="M326 461H186" stroke="#67666A" stroke-width="8" stroke-linecap="round" stroke-dasharray="2 18"/>
+  <defs>
+    <linearGradient id="careloopGradient" x1="76" y1="229" x2="436" y2="229" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#A98AD9"/>
+      <stop offset="1" stop-color="#67D1B2"/>
+    </linearGradient>
+  </defs>
+</svg>

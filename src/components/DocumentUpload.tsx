@@ -1,37 +1,36 @@
 import { useState, FormEvent, DragEvent } from 'react';
-import { User, DocumentExtractionResult } from '../types';
-import { FileText, UploadCloud, CheckCircle, RefreshCw, AlertTriangle, Pill, Calendar, ClipboardCheck, ArrowRight, ShieldAlert } from 'lucide-react';
+import { BillingStatus, User, DocumentExtractionResult } from '../types';
+import { extractDocumentLocally } from '../services/localAi';
+import { FileText, UploadCloud, CheckCircle, RefreshCw, Pill, Calendar, ClipboardCheck, ShieldAlert, Crown } from 'lucide-react';
+import { openPremiumCheckout } from '../services/billing';
 
 interface DocumentUploadProps {
   user: User;
+  billingStatus: BillingStatus;
   apiFetch: (url: string, options?: RequestInit) => Promise<any>;
   onRefreshData: () => void;
 }
 
-export default function DocumentUpload({ user, apiFetch, onRefreshData }: DocumentUploadProps) {
+export default function DocumentUpload({ user, billingStatus, apiFetch, onRefreshData }: DocumentUploadProps) {
   const [docText, setDocText] = useState('');
   const [fileBase64, setFileBase64] = useState<string | null>(null);
-  const [fileMimeType, setFileMimeType] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Extraction results state
   const [extractedData, setExtractedData] = useState<DocumentExtractionResult | null>(null);
-  const [selectedMeds, setSelectedMeds] = useState<Record<number, boolean>>({});
-  const [selectedApps, setSelectedApps] = useState<Record<number, boolean>>({});
-  const [selectedTasks, setSelectedTasks] = useState<Record<number, boolean>>({});
-  const [saving, setSaving] = useState(false);
+  const [autoAssigneeName, setAutoAssigneeName] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
   // Drag and drop state
   const [isDragging, setIsDragging] = useState(false);
+  const aiLimitReached = !billingStatus.isPremium && billingStatus.limits.aiUpdatesPerDay !== null && billingStatus.usage.aiUpdatesToday >= billingStatus.limits.aiUpdatesPerDay;
 
   // Handle local file reading
   const handleFileChange = (file: File) => {
     if (!file) return;
     setFileName(file.name);
-    setFileMimeType(file.type);
     
     const reader = new FileReader();
     reader.onload = () => {
@@ -68,88 +67,83 @@ export default function DocumentUpload({ user, apiFetch, onRefreshData }: Docume
       setError('Please provide a document text note or upload an image file of the note.');
       return;
     }
+    if (aiLimitReached) {
+      setError(`Free families can use ${billingStatus.limits.aiUpdatesPerDay} CareLoop Companion updates per day. Upgrade to Premium for unlimited AI support.`);
+      return;
+    }
 
     setLoading(true);
     setError(null);
     setExtractedData(null);
+    setAutoAssigneeName(null);
     setSaveSuccess(false);
 
     try {
-      const data = await apiFetch('/api/ai/extract-doc', {
-        method: 'POST',
-        body: JSON.stringify({
-          documentText: docText || undefined,
-          base64Data: fileBase64 || undefined,
-          mimeType: fileMimeType || undefined,
-        }),
+      const data = extractDocumentLocally({
+        documentText: docText || undefined,
+        base64Data: fileBase64 || undefined,
       });
+      const remainingTaskSlots = billingStatus.limits.tasks === null
+        ? Number.POSITIVE_INFINITY
+        : Math.max(billingStatus.limits.tasks - billingStatus.usage.tasks, 0);
+      if (!billingStatus.isPremium && data.tasks.length > remainingTaskSlots) {
+        throw new Error(`This note would create ${data.tasks.length} tasks, but the Free plan only has ${remainingTaskSlots} task slot${remainingTaskSlots === 1 ? '' : 's'} left. Upgrade to Premium for unlimited automatic task creation.`);
+      }
 
-      if (data.error) throw new Error(data.error);
+      const assignedToId = 'auto';
+      let assignedName = 'the best available caregiver';
 
-      setExtractedData(data);
-      
-      // Select all items by default for user review
-      const medsSelection: Record<number, boolean> = {};
-      data.medications?.forEach((_: any, idx: number) => { medsSelection[idx] = true; });
-      setSelectedMeds(medsSelection);
-
-      const appsSelection: Record<number, boolean> = {};
-      data.appointments?.forEach((_: any, idx: number) => { appsSelection[idx] = true; });
-      setSelectedApps(appsSelection);
-
-      const tasksSelection: Record<number, boolean> = {};
-      data.tasks?.forEach((_: any, idx: number) => { tasksSelection[idx] = true; });
-      setSelectedTasks(tasksSelection);
-    } catch (err: any) {
-      setError(err.message || 'Analysis failed. Make sure your server and Gemini configurations are correct.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleConfirmAndSave = async () => {
-    if (!extractedData) return;
-    setSaving(true);
-    setError(null);
-
-    try {
-      // Save Confirmed Medications
-      const medsToSave = extractedData.medications.filter((_, idx) => selectedMeds[idx]);
-      for (const med of medsToSave) {
+      for (const med of data.medications) {
         await apiFetch('/api/medications', {
           method: 'POST',
           body: JSON.stringify(med),
         });
       }
 
-      // Save Confirmed Appointments
-      const appsToSave = extractedData.appointments.filter((_, idx) => selectedApps[idx]);
-      for (const app of appsToSave) {
-        await apiFetch('/api/appointments', {
+      for (const app of data.appointments) {
+        const created = await apiFetch('/api/appointments', {
           method: 'POST',
-          body: JSON.stringify(app),
+          body: JSON.stringify({ ...app, assignedToId }),
         });
+        if (created.appointment?.assignedToName) assignedName = created.appointment.assignedToName;
       }
 
-      // Save Confirmed Tasks
-      const tasksToSave = extractedData.tasks.filter((_, idx) => selectedTasks[idx]);
-      for (const task of tasksToSave) {
-        await apiFetch('/api/tasks', {
+      for (const task of data.tasks) {
+        const created = await apiFetch('/api/tasks', {
           method: 'POST',
-          body: JSON.stringify(task),
+          body: JSON.stringify({ ...task, assignedToId, requestedBy: 'careloop' }),
         });
+        if (created.task?.assignedToName) assignedName = created.task.assignedToName;
       }
 
+      const summaryText = [
+        'CareLoop Companion automatically organized a family note.',
+        `Source: ${fileName ? `Uploaded file "${fileName}"` : 'Pasted text note'}.`,
+        `Follow-up appointments and tasks were assigned to ${assignedName} based on availability and workload.`,
+        '',
+        `Appointments added: ${data.appointments.length}`,
+        `Medication reminders added: ${data.medications.length}`,
+        `Caregiving tasks added: ${data.tasks.length}`,
+        '',
+        'Please verify any medical details with the elder, clinic, or healthcare professional before acting on them.',
+      ].join('\n');
+
+      await apiFetch('/api/summaries/generate', {
+        method: 'POST',
+        body: JSON.stringify({ manualSummary: summaryText }),
+      });
+
+      setExtractedData(data);
+      setAutoAssigneeName(assignedName);
       setSaveSuccess(true);
-      setExtractedData(null);
       setDocText('');
       setFileBase64(null);
       setFileName(null);
       onRefreshData();
     } catch (err: any) {
-      setError(err.message || 'Failed to save confirmed items.');
+      setError(err.message || 'Failed to organize and save this note.');
     } finally {
-      setSaving(false);
+      setLoading(false);
     }
   };
 
@@ -160,10 +154,10 @@ export default function DocumentUpload({ user, apiFetch, onRefreshData }: Docume
         <div>
           <h1 className="text-xl md:text-2xl font-display font-bold flex items-center gap-2">
             <FileText className="h-6 w-6 text-emerald-400" />
-            AI Doctor Note & Discharge Summarizer
+            CareLoop Companion Note Organizer
           </h1>
           <p className="text-xs text-purple-100 max-w-2xl mt-1">
-            Optionally upload an image of a clinical note, discharge instructions, or type in clinic prescriptions. CareLoop AI extracts medication schedules, tasks, and appointments.
+            Optionally upload an image of a clinical note, discharge instructions, or type in clinic prescriptions. CareLoop Companion organizes medication schedules, tasks, and appointments for the family automatically.
           </p>
         </div>
       </div>
@@ -173,10 +167,31 @@ export default function DocumentUpload({ user, apiFetch, onRefreshData }: Docume
         <div className="text-xs">
           <span className="font-bold block text-amber-950 uppercase tracking-wider text-[10px]">Information Verification Rule</span>
           <p className="leading-relaxed">
-            AI-extracted medical parameters are user-provided. They will NOT be automatically saved to your profile or medication lists. You must carefully review, adjust, and confirm each item before adding them.
+            AI-extracted medical details are user-provided and are saved for family coordination only. Families should verify medications, appointments, and care instructions with the elder, clinic, or healthcare professional.
           </p>
         </div>
       </div>
+
+      {!billingStatus.isPremium && (
+        <div className={`rounded-2xl border p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between ${aiLimitReached ? 'border-amber-200 bg-amber-50' : 'border-slate-200 bg-white'}`}>
+          <div>
+            <p className="text-sm font-black text-slate-950">Free CareLoop Companion usage</p>
+            <p className="mt-1 text-xs font-semibold text-slate-500">
+              {billingStatus.usage.aiUpdatesToday}/{billingStatus.limits.aiUpdatesPerDay} AI updates used today. Premium removes this daily cap.
+            </p>
+          </div>
+          {aiLimitReached && (
+            <button
+              type="button"
+              onClick={() => openPremiumCheckout('monthly', { familyId: user.familyId, email: user.email })}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-slate-950 px-4 text-xs font-black text-white hover:bg-teal-800"
+            >
+              Upgrade to Premium
+              <Crown className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         
@@ -249,19 +264,19 @@ export default function DocumentUpload({ user, apiFetch, onRefreshData }: Docume
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || aiLimitReached}
               id="analyze-doc-btn"
               className="w-full py-3 px-4 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-xl text-sm flex items-center justify-center gap-2 transition disabled:opacity-50 cursor-pointer"
             >
               {loading ? (
                 <>
                   <RefreshCw className="h-4 w-4 animate-spin" />
-                  Analyzing Note with CareLoop AI...
+                  Organizing note with CareLoop Companion...
                 </>
               ) : (
                 <>
                   <RefreshCw className="h-4 w-4" />
-                  Analyze Medical Note
+                  {aiLimitReached ? 'Daily AI Limit Reached' : 'Organize and Save Note'}
                 </>
               )}
             </button>
@@ -272,7 +287,7 @@ export default function DocumentUpload({ user, apiFetch, onRefreshData }: Docume
               <CheckCircle className="h-5 w-5 text-emerald-600 mt-0.5 shrink-0" />
               <div>
                 <span className="font-bold text-emerald-950 block text-xs">Medical Records Saved!</span>
-                <p className="text-xs">Your confirmed appointments, medication orders, and tasks have been compiled and safely recorded.</p>
+                <p className="text-xs">CareLoop Companion organized the note, saved the records, assigned follow-ups, and posted a family update automatically.</p>
               </div>
             </div>
           )}
@@ -284,8 +299,10 @@ export default function DocumentUpload({ user, apiFetch, onRefreshData }: Docume
             <div className="space-y-6">
               <div>
                 <span className="text-[10px] uppercase font-bold tracking-widest text-purple-700 block mb-1">Extracted Prescription Details</span>
-                <h3 className="font-display font-extrabold text-slate-900 text-base">Select Items to Confirm</h3>
-                <p className="text-xs text-slate-500 mt-0.5">Check any items you verified. Unchecked items will be discarded.</p>
+                <h3 className="font-display font-extrabold text-slate-900 text-base">Items Saved Automatically</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  CareLoop Companion saved these items and assigned follow-ups{autoAssigneeName ? ` to ${autoAssigneeName}` : ''}.
+                </p>
               </div>
 
               {/* Extracted Appointments */}
@@ -301,16 +318,11 @@ export default function DocumentUpload({ user, apiFetch, onRefreshData }: Docume
                         key={idx}
                         type="button"
                         id={`review-app-${idx}`}
-                        onClick={() => setSelectedApps(prev => ({ ...prev, [idx]: !prev[idx] }))}
-                        className={`w-full p-3 rounded-xl border text-left flex items-start gap-3 transition cursor-pointer ${
-                          selectedApps[idx]
-                            ? 'bg-purple-50/50 border-purple-200 text-purple-900'
-                            : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
-                        }`}
+                        className="w-full p-3 rounded-xl border text-left flex items-start gap-3 transition bg-purple-50/50 border-purple-200 text-purple-900"
                       >
                         <input
                           type="checkbox"
-                          checked={!!selectedApps[idx]}
+                          checked
                           readOnly
                           className="mt-1 h-3.5 w-3.5 rounded text-purple-600 focus:ring-purple-500"
                         />
@@ -338,16 +350,11 @@ export default function DocumentUpload({ user, apiFetch, onRefreshData }: Docume
                         key={idx}
                         type="button"
                         id={`review-med-${idx}`}
-                        onClick={() => setSelectedMeds(prev => ({ ...prev, [idx]: !prev[idx] }))}
-                        className={`w-full p-3 rounded-xl border text-left flex items-start gap-3 transition cursor-pointer ${
-                          selectedMeds[idx]
-                            ? 'bg-purple-50/50 border-purple-200 text-purple-900'
-                            : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
-                        }`}
+                        className="w-full p-3 rounded-xl border text-left flex items-start gap-3 transition bg-purple-50/50 border-purple-200 text-purple-900"
                       >
                         <input
                           type="checkbox"
-                          checked={!!selectedMeds[idx]}
+                          checked
                           readOnly
                           className="mt-1 h-3.5 w-3.5 rounded text-purple-600 focus:ring-purple-500"
                         />
@@ -374,16 +381,11 @@ export default function DocumentUpload({ user, apiFetch, onRefreshData }: Docume
                         key={idx}
                         type="button"
                         id={`review-task-${idx}`}
-                        onClick={() => setSelectedTasks(prev => ({ ...prev, [idx]: !prev[idx] }))}
-                        className={`w-full p-3 rounded-xl border text-left flex items-start gap-3 transition cursor-pointer ${
-                          selectedTasks[idx]
-                            ? 'bg-purple-50/50 border-purple-200 text-purple-900'
-                            : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
-                        }`}
+                        className="w-full p-3 rounded-xl border text-left flex items-start gap-3 transition bg-purple-50/50 border-purple-200 text-purple-900"
                       >
                         <input
                           type="checkbox"
-                          checked={!!selectedTasks[idx]}
+                          checked
                           readOnly
                           className="mt-1 h-3.5 w-3.5 rounded text-purple-600 focus:ring-purple-500"
                         />
@@ -398,16 +400,13 @@ export default function DocumentUpload({ user, apiFetch, onRefreshData }: Docume
               )}
 
               <div className="pt-4 border-t border-slate-200">
-                <button
-                  type="button"
-                  onClick={handleConfirmAndSave}
-                  disabled={saving}
+                <div
                   id="confirm-extracted-records-btn"
-                  className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-50 transition cursor-pointer"
+                  className="w-full py-2.5 px-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-bold flex items-center justify-center gap-2"
                 >
                   <CheckCircle className="h-4.5 w-4.5" />
-                  {saving ? 'Saving Confirmed Records...' : 'Confirm and Save Confirmed Items'}
-                </button>
+                  Saved Automatically to CareLoop
+                </div>
               </div>
             </div>
           ) : (

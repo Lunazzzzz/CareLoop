@@ -1,6 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
-import { User, Family, Medication, Appointment, Task, AICareSummary } from './types';
+import { User, Family, Medication, Appointment, Task, AICareSummary, BillingStatus } from './types';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { auth } from './firebase';
+import { firestoreApiFetch, getFamily, getUserProfile } from './services/firestoreApi';
 import Auth from './components/Auth';
+import LandingPage from './components/LandingPage';
+import PrivacyPolicy from './components/PrivacyPolicy';
+import TermsOfService from './components/TermsOfService';
 import Dashboard from './components/Dashboard';
 import Tasks from './components/Tasks';
 import CalendarComponent from './components/Calendar';
@@ -8,14 +14,28 @@ import Medications from './components/Medications';
 import AICheckIn from './components/AICheckIn';
 import DocumentUpload from './components/DocumentUpload';
 import FamilySettings from './components/FamilySettings';
-import { Heart, ClipboardList, Calendar, Clock, Sparkles, FileText, Settings, LogOut, RefreshCw } from 'lucide-react';
+import BrandLogo from './components/BrandLogo';
+import AIFriendlyCheckIns from './components/AIFriendlyCheckIns';
+import FamilyMessages from './components/FamilyMessages';
+import AppleAppLaunchOnboarding, { appleOnboardingStorageKey } from './components/AppleAppLaunchOnboarding';
+import { Heart, ClipboardList, Calendar, Clock, Sparkles, FileText, Settings, LogOut, RefreshCw, MessageCircle } from 'lucide-react';
+import { defaultBillingStatus } from './services/billing';
+import { isAppleNativeCareLoopApp } from './services/applePurchases';
+
+const defaultTabForUser = (nextUser?: User | null) => (nextUser?.role === 'elder' ? 'ai' : 'dashboard');
 
 export default function App() {
   // Session State
   const [user, setUser] = useState<User | null>(null);
   const [family, setFamily] = useState<Family | null>(null);
+  const [billingStatus, setBillingStatus] = useState<BillingStatus>(defaultBillingStatus(null));
+  const [currentPath, setCurrentPath] = useState(window.location.pathname);
+  const [showAuth, setShowAuth] = useState(window.location.pathname.startsWith('/app'));
   const [activeTab, setActiveTab] = useState('dashboard');
   const [aiSubTab, setAiSubTab] = useState<'checkin' | 'docs'>('checkin');
+  const [appleOnboardingComplete, setAppleOnboardingComplete] = useState(
+    () => localStorage.getItem(appleOnboardingStorageKey) === 'true',
+  );
 
   // Sync Logs
   const [medications, setMedications] = useState<Medication[]>([]);
@@ -28,26 +48,94 @@ export default function App() {
   const [appLoading, setAppLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
 
-  // Restore session on load
+  const navigateToLanding = useCallback(() => {
+    window.history.pushState({}, '', '/');
+    setCurrentPath('/');
+    setShowAuth(false);
+  }, []);
+
+  const navigateToApp = useCallback(() => {
+    window.history.pushState({}, '', '/app');
+    setCurrentPath('/app');
+    setShowAuth(true);
+    setActiveTab(defaultTabForUser(user));
+    setAiSubTab('checkin');
+  }, [user]);
+
   useEffect(() => {
-    try {
-      const savedUser = localStorage.getItem('careloop_user');
-      const savedFamily = localStorage.getItem('careloop_family');
-      if (savedUser) {
-        setUser(JSON.parse(savedUser));
-      }
-      if (savedFamily) {
-        setFamily(JSON.parse(savedFamily));
-      }
-    } catch (e) {
-      console.error('Failed to restore session from localStorage', e);
-    } finally {
-      setAppLoading(false);
+    if (isAppleNativeCareLoopApp() && !window.location.pathname.startsWith('/app')) {
+      window.history.replaceState({}, '', '/app');
+      setCurrentPath('/app');
+      setShowAuth(true);
     }
+  }, []);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const nextPath = window.location.pathname;
+      setCurrentPath(nextPath);
+      setShowAuth(nextPath.startsWith('/app'));
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  // Restore Firebase Auth session on load
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      setAppLoading(true);
+      try {
+        if (!firebaseUser) {
+          setUser(null);
+          setFamily(null);
+          setBillingStatus(defaultBillingStatus(null));
+          setMedications([]);
+          setAppointments([]);
+          setTasks([]);
+          setSummaries([]);
+          setFamilyElder(null);
+          return;
+        }
+
+        const profile = await getUserProfile(firebaseUser.uid);
+        if (!profile) {
+          setUser(null);
+          setFamily(null);
+          setBillingStatus(defaultBillingStatus(null));
+          return;
+        }
+
+        setUser(profile);
+        setActiveTab(defaultTabForUser(profile));
+        setAiSubTab('checkin');
+        if (profile.familyId) {
+          const nextFamily = await getFamily(profile.familyId);
+          setFamily(nextFamily);
+          setBillingStatus(defaultBillingStatus(nextFamily));
+        } else {
+          setFamily(null);
+          setBillingStatus(defaultBillingStatus(null));
+          setShowAuth(true);
+        }
+      } catch (e) {
+        console.error('Failed to restore Firebase session', e);
+      } finally {
+        setAppLoading(false);
+      }
+    });
+
+    return unsubscribe;
   }, []);
 
   // Generic custom fetch utility that injects auth header automatically
   const apiFetch = useCallback(async (url: string, options: RequestInit = {}) => {
+    if (!url.startsWith('/api/ai/')) {
+      return firestoreApiFetch(user, url, options);
+    }
+
+    const body = typeof options.body === 'string' ? JSON.parse(options.body) : {};
+
     const userId = user?.id || '';
     const headers = {
       'Content-Type': 'application/json',
@@ -55,12 +143,16 @@ export default function App() {
       ...(options.headers || {}),
     };
 
-    const res = await fetch(url, { ...options, headers });
-    if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      throw new Error(errData.error || `HTTP request failed with status ${res.status}`);
+    try {
+      const res = await fetch(url, { ...options, headers });
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok || !contentType.includes('application/json')) {
+        throw new Error(`AI endpoint unavailable for ${url}`);
+      }
+      return res.json();
+    } catch (err) {
+      throw err;
     }
-    return res.json();
   }, [user]);
 
   // Load and sync all caregiver data
@@ -80,11 +172,15 @@ export default function App() {
       const tasksRes = await apiFetch('/api/tasks');
       setTasks(tasksRes.tasks || []);
 
-      // 4. Fetch Summaries
+      // 4. Fetch Billing
+      const billingRes = await apiFetch('/api/billing/status');
+      setBillingStatus(billingRes.billing || defaultBillingStatus(family));
+
+      // 5. Fetch Summaries
       const sumRes = await apiFetch('/api/summaries');
       setSummaries(sumRes.summaries || []);
 
-      // 5. Fetch Family Elder
+      // 6. Fetch Family Elder
       const familyRes = await apiFetch('/api/family/members');
       if (familyRes.members) {
         const elderMember = familyRes.members.find((m: User) => m.role === 'elder');
@@ -95,7 +191,7 @@ export default function App() {
     } finally {
       setSyncing(false);
     }
-  }, [user, apiFetch]);
+  }, [user, family, apiFetch]);
 
   // Sync data immediately when user session becomes active
   useEffect(() => {
@@ -113,52 +209,52 @@ export default function App() {
 
   const handleAuthSuccess = async (authUser: User) => {
     setUser(authUser);
-    localStorage.setItem('careloop_user', JSON.stringify(authUser));
+    setActiveTab(defaultTabForUser(authUser));
+    setAiSubTab('checkin');
 
     if (authUser.familyId) {
-      try {
-        // Fetch family configuration details
-        const membersData = await fetch('/api/family/members', {
-          headers: { 'x-user-id': authUser.id }
-        });
-        if (membersData.ok) {
-          // If familyId is set, resolve active family name & joincode
-          const famRes = await fetch(`/api/auth/login`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email: authUser.email, password: 'password' }), // simple flow re-auth
-          });
-          const reData = await famRes.json();
-          // Since it's a simulated database, we can also query the list of active members
-        }
-      } catch (err) {
-        console.error(err);
-      }
-
-      // To make it robust: since register/login response includes familyId, let's fetch family details from family settings or recreate it.
-      // We will simply let the DB return the family metadata during login/register, let's make sure it does or fallback:
-      const fakeFamily: Family = {
-        id: authUser.familyId,
-        name: authUser.familyId === 'zhang-family' ? 'Zhang Family' : 'My Family Care',
-        joinCode: authUser.familyId === 'zhang-family' ? 'ZHANG123' : 'JOIN12',
-      };
-      setFamily(fakeFamily);
-      localStorage.setItem('careloop_family', JSON.stringify(fakeFamily));
+      const nextFamily = await getFamily(authUser.familyId);
+      setFamily(nextFamily);
+      setBillingStatus(defaultBillingStatus(nextFamily));
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await signOut(auth);
     setUser(null);
     setFamily(null);
+    setBillingStatus(defaultBillingStatus(null));
     setMedications([]);
     setAppointments([]);
     setTasks([]);
     setSummaries([]);
     setFamilyElder(null);
-    localStorage.removeItem('careloop_user');
-    localStorage.removeItem('careloop_family');
     setActiveTab('dashboard');
+    navigateToLanding();
   };
+
+  if (currentPath === '/privacy') {
+    return <PrivacyPolicy />;
+  }
+
+  if (currentPath === '/terms') {
+    return <TermsOfService />;
+  }
+
+  if (isAppleNativeCareLoopApp() && !appleOnboardingComplete) {
+    return (
+      <AppleAppLaunchOnboarding
+        onComplete={() => {
+          setAppleOnboardingComplete(true);
+          navigateToApp();
+        }}
+      />
+    );
+  }
+
+  if (!currentPath.startsWith('/app')) {
+    return <LandingPage onGetStarted={navigateToApp} />;
+  }
 
   if (appLoading) {
     return (
@@ -172,12 +268,16 @@ export default function App() {
   }
 
   if (!user) {
-    return <Auth onAuthSuccess={handleAuthSuccess} apiFetch={apiFetch} />;
+    if (!showAuth) {
+      return <LandingPage onGetStarted={navigateToApp} />;
+    }
+
+    return <Auth onAuthSuccess={handleAuthSuccess} apiFetch={apiFetch} onBack={navigateToLanding} />;
   }
 
   // If user is registered but doesn't have a family group
   if (!family) {
-    return <Auth onAuthSuccess={handleAuthSuccess} apiFetch={apiFetch} />;
+    return <Auth onAuthSuccess={handleAuthSuccess} apiFetch={apiFetch} initialUser={user} onBack={handleLogout} />;
   }
 
   const renderActiveTab = () => {
@@ -190,6 +290,8 @@ export default function App() {
             appointments={appointments}
             tasks={tasks}
             summaries={summaries}
+            family={family}
+            billingStatus={billingStatus}
             onGenerateSummary={handleGenerateSummary}
             onNavigate={setActiveTab}
             apiFetch={apiFetch}
@@ -210,7 +312,7 @@ export default function App() {
                 }`}
               >
                 <Sparkles className="h-4 w-4 shrink-0 text-current" />
-                <span>Daily Voice Check-In</span>
+                <span>Friendly Check-In</span>
               </button>
               <button
                 onClick={() => setAiSubTab('docs')}
@@ -221,19 +323,21 @@ export default function App() {
                 }`}
               >
                 <FileText className="h-4 w-4 shrink-0 text-current" />
-                <span>Discharge Summarizer</span>
+                <span>Note Organizer</span>
               </button>
             </div>
 
             {aiSubTab === 'checkin' ? (
-              <AICheckIn user={user} apiFetch={apiFetch} onRefreshData={handleRefreshData} />
+              <AICheckIn user={user} billingStatus={billingStatus} apiFetch={apiFetch} onRefreshData={handleRefreshData} />
             ) : (
-              <DocumentUpload user={user} apiFetch={apiFetch} onRefreshData={handleRefreshData} />
+              <DocumentUpload user={user} billingStatus={billingStatus} apiFetch={apiFetch} onRefreshData={handleRefreshData} />
             )}
           </div>
         );
       case 'family':
-        return <FamilySettings user={user} family={family} onLogout={handleLogout} apiFetch={apiFetch} />;
+        return <FamilySettings user={user} family={family} billingStatus={billingStatus} onLogout={handleLogout} apiFetch={apiFetch} />;
+      case 'messages':
+        return <FamilyMessages user={user} apiFetch={apiFetch} onRefreshData={handleRefreshData} />;
       default:
         return <div className="text-center py-12">Tab not found</div>;
     }
@@ -241,7 +345,8 @@ export default function App() {
 
   const navItems = [
     { id: 'dashboard', label: 'Care Hub', icon: Heart },
-    { id: 'ai', label: 'AI Copilot', icon: Sparkles },
+    { id: 'ai', label: 'CareLoop Companion', icon: Sparkles },
+    { id: 'messages', label: 'Messages', icon: MessageCircle },
     { id: 'family', label: 'Family & Settings', icon: Settings },
   ];
 
@@ -254,14 +359,9 @@ export default function App() {
           <div className="flex justify-between items-center h-16">
             
             {/* Logo */}
-            <div className="flex items-center gap-2 cursor-pointer" onClick={() => setActiveTab('dashboard')}>
-              <div className="h-9 w-9 rounded-xl bg-purple-700 text-white flex items-center justify-center shadow-md shadow-purple-200">
-                <Heart className="h-5 w-5 fill-white" />
-              </div>
-              <span className="font-display font-black text-slate-900 tracking-tight text-xl">
-                CareLoop
-              </span>
-            </div>
+            <button type="button" className="flex items-center gap-2 cursor-pointer" onClick={navigateToLanding} aria-label="Go to CareLoop landing page">
+              <BrandLogo className="h-10 w-10" wordmarkClassName="font-display font-black text-slate-900 tracking-normal text-xl" />
+            </button>
 
             {/* Desktop Navigation Link Tabs */}
             <nav className="hidden md:flex space-x-1">
@@ -318,6 +418,7 @@ export default function App() {
 
       {/* Main Workspace Frame */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
+        <AIFriendlyCheckIns user={user} />
         
         {/* Loading Spinner during sync */}
         {syncing && (

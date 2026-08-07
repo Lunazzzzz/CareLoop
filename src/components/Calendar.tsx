@@ -1,6 +1,6 @@
 import { useState, useEffect, FormEvent } from 'react';
-import { User, Appointment } from '../types';
-import { Calendar as CalendarIcon, Clock, UserCheck, PlusCircle, Trash2, CheckCircle2, ChevronRight } from 'lucide-react';
+import { User, Appointment, AvailabilityBlock } from '../types';
+import { Calendar as CalendarIcon, Clock, UserCheck, PlusCircle, Trash2, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 
 interface CalendarProps {
   user: User;
@@ -14,14 +14,25 @@ export default function CalendarComponent({ user, appointments, apiFetch, onRefr
   const [doctorType, setDoctorType] = useState('');
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
-  const [assignedToId, setAssignedToId] = useState('');
+  const [assignedToId, setAssignedToId] = useState('auto');
   const [loading, setLoading] = useState(false);
+  const [availability, setAvailability] = useState<AvailabilityBlock[]>([]);
+  const [visibleMemberIds, setVisibleMemberIds] = useState<string[]>([]);
+  const [blockDate, setBlockDate] = useState('');
+  const [blockStart, setBlockStart] = useState('');
+  const [blockEnd, setBlockEnd] = useState('');
+  const [blockNote, setBlockNote] = useState('');
 
   useEffect(() => {
     const fetchFamily = async () => {
       try {
         const data = await apiFetch('/api/family/members');
-        if (data.members) setFamilyMembers(data.members);
+        if (data.members) {
+          setFamilyMembers(data.members);
+          setVisibleMemberIds(data.members.map((member: User) => member.id));
+        }
+        const availabilityData = await apiFetch('/api/availability');
+        if (availabilityData.availability) setAvailability(availabilityData.availability);
       } catch (err) {
         console.error('Failed to load family members', err);
       }
@@ -49,7 +60,7 @@ export default function CalendarComponent({ user, appointments, apiFetch, onRefr
       setDoctorType('');
       setDate('');
       setTime('');
-      setAssignedToId('');
+      setAssignedToId('auto');
       onRefreshData();
     } catch (err: any) {
       alert(err.message || 'Failed to schedule appointment');
@@ -94,10 +105,54 @@ export default function CalendarComponent({ user, appointments, apiFetch, onRefr
     }
   };
 
+  const refreshAvailability = async () => {
+    const availabilityData = await apiFetch('/api/availability');
+    if (availabilityData.availability) setAvailability(availabilityData.availability);
+  };
+
+  const handleAddAvailability = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!blockDate || !blockStart || !blockEnd) return;
+    try {
+      await apiFetch('/api/availability', {
+        method: 'POST',
+        body: JSON.stringify({
+          date: blockDate,
+          startTime: blockStart,
+          endTime: blockEnd,
+          note: blockNote,
+        }),
+      });
+      setBlockDate('');
+      setBlockStart('');
+      setBlockEnd('');
+      setBlockNote('');
+      await refreshAvailability();
+    } catch (err: any) {
+      alert(err.message || 'Failed to save unavailable time');
+    }
+  };
+
+  const handleDeleteAvailability = async (id: string) => {
+    await apiFetch(`/api/availability/${id}`, { method: 'DELETE' });
+    await refreshAvailability();
+  };
+
+  const toggleMemberVisibility = (memberId: string) => {
+    setVisibleMemberIds((current) => (
+      current.includes(memberId)
+        ? current.filter((id) => id !== memberId)
+        : [...current, memberId]
+    ));
+  };
+
   // Group appointments by Month / Year or sort chronological
-  const sortedAppointments = [...appointments].sort((a, b) => {
-    return new Date(`${a.date}T${a.time}`).getTime() - new Date(`${b.date}T${b.time}`).getTime();
-  });
+  const sortedAppointments = [...appointments]
+    .filter((app) => !app.assignedToId || visibleMemberIds.includes(app.assignedToId))
+    .sort((a, b) => new Date(`${a.date}T${a.time}`).getTime() - new Date(`${b.date}T${b.time}`).getTime());
+  const visibleAvailability = availability
+    .filter((block) => visibleMemberIds.includes(block.userId))
+    .sort((a, b) => `${a.date}T${a.startTime}`.localeCompare(`${b.date}T${b.startTime}`));
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -113,6 +168,28 @@ export default function CalendarComponent({ user, appointments, apiFetch, onRefr
             <p className="text-slate-500 text-xs mt-1">
               Synchronized view of medical visits, clinical follow-ups, and family outings.
             </p>
+          </div>
+
+          <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <p className="text-xs font-black uppercase text-slate-500">Show calendars</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {familyMembers.map((member) => {
+                const visible = visibleMemberIds.includes(member.id);
+                return (
+                  <button
+                    key={member.id}
+                    type="button"
+                    onClick={() => toggleMemberVisibility(member.id)}
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-bold ${
+                      visible ? 'border-purple-200 bg-white text-purple-900' : 'border-slate-200 bg-slate-100 text-slate-400'
+                    }`}
+                  >
+                    {visible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                    {member.name}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="mt-6 space-y-4">
@@ -213,6 +290,38 @@ export default function CalendarComponent({ user, appointments, apiFetch, onRefr
             )}
           </div>
         </div>
+
+        <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm">
+          <h2 className="font-display font-bold text-slate-900 text-lg flex items-center gap-2 pb-4 border-b border-slate-100">
+            <Clock className="h-5 w-5 text-purple-700" />
+            Synced Unavailable Time
+          </h2>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {visibleAvailability.length > 0 ? visibleAvailability.map((block) => (
+              <div key={block.id} className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-black text-slate-950">{block.userName}</p>
+                    <p className="mt-1 text-xs font-semibold text-slate-500">{block.date} · {block.startTime}-{block.endTime}</p>
+                    {block.note && <p className="mt-1 text-[11px] font-medium text-slate-500">{block.note}</p>}
+                  </div>
+                  {block.userId === user.id && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteAvailability(block.id)}
+                      className="text-slate-400 hover:text-rose-600"
+                      title="Delete unavailable block"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            )) : (
+              <p className="text-sm font-medium text-slate-500">No unavailable time for the selected calendars.</p>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* Schedule Appointment Form */}
@@ -279,7 +388,8 @@ export default function CalendarComponent({ user, appointments, apiFetch, onRefr
                 onChange={(e) => setAssignedToId(e.target.value)}
                 className="mt-1 block w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-600 text-sm transition"
               >
-                <option value="">-- No driver assigned (Family can volunteer) --</option>
+                <option value="auto">CareLoop chooses based on calendar availability</option>
+                <option value="">No driver assigned (Family can volunteer)</option>
                 {familyMembers.map((member) => (
                   <option key={member.id} value={member.id}>
                     {member.name} ({member.role})
@@ -295,6 +405,36 @@ export default function CalendarComponent({ user, appointments, apiFetch, onRefr
             >
               <CheckCircle2 className="h-4 w-4" />
               {loading ? 'Scheduling...' : 'Save Appointment'}
+            </button>
+          </form>
+        </div>
+
+        <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm">
+          <h2 className="font-display font-bold text-slate-900 text-lg flex items-center gap-2 pb-4 border-b border-slate-100">
+            <Clock className="h-5 w-5 text-purple-700" />
+            Mark Unavailable
+          </h2>
+          <form onSubmit={handleAddAvailability} className="mt-4 space-y-4">
+            <div>
+              <label htmlFor="blockDate" className="block text-xs font-semibold text-slate-700 uppercase">Date</label>
+              <input id="blockDate" type="date" required value={blockDate} onChange={(event) => setBlockDate(event.target.value)} className="mt-1 block w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 text-sm" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="blockStart" className="block text-xs font-semibold text-slate-700 uppercase">Start</label>
+                <input id="blockStart" type="time" required value={blockStart} onChange={(event) => setBlockStart(event.target.value)} className="mt-1 block w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 text-sm" />
+              </div>
+              <div>
+                <label htmlFor="blockEnd" className="block text-xs font-semibold text-slate-700 uppercase">End</label>
+                <input id="blockEnd" type="time" required value={blockEnd} onChange={(event) => setBlockEnd(event.target.value)} className="mt-1 block w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 text-sm" />
+              </div>
+            </div>
+            <div>
+              <label htmlFor="blockNote" className="block text-xs font-semibold text-slate-700 uppercase">Note</label>
+              <input id="blockNote" value={blockNote} onChange={(event) => setBlockNote(event.target.value)} placeholder="School pickup, work shift, resting" className="mt-1 block w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 placeholder-slate-400 text-sm" />
+            </div>
+            <button type="submit" className="w-full flex justify-center items-center gap-2 py-2.5 px-4 border border-transparent rounded-xl text-sm font-semibold text-white bg-slate-950 hover:bg-teal-800">
+              Save unavailable time
             </button>
           </form>
         </div>

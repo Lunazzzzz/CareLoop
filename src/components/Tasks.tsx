@@ -1,21 +1,26 @@
 import { useState, useEffect, FormEvent } from 'react';
-import { User, Task } from '../types';
-import { ClipboardList, UserCheck, Calendar, CheckSquare, Square, Trash2, PlusCircle, Check } from 'lucide-react';
+import { BillingStatus, User, Task } from '../types';
+import { ClipboardList, UserCheck, Calendar, CheckSquare, Square, Trash2, PlusCircle, Check, Pencil, X, Crown } from 'lucide-react';
+import { openPremiumCheckout } from '../services/billing';
 
 interface TasksProps {
   user: User;
   tasks: Task[];
+  billingStatus: BillingStatus;
   apiFetch: (url: string, options?: RequestInit) => Promise<any>;
   onRefreshData: () => void;
 }
 
-export default function Tasks({ user, tasks, apiFetch, onRefreshData }: TasksProps) {
+export default function Tasks({ user, tasks, billingStatus, apiFetch, onRefreshData }: TasksProps) {
   const [familyMembers, setFamilyMembers] = useState<User[]>([]);
   const [newTaskName, setNewTaskName] = useState('');
-  const [assignedToId, setAssignedToId] = useState('');
+  const [assignedToId, setAssignedToId] = useState('auto');
   const [dueDate, setDueDate] = useState('');
   const [loading, setLoading] = useState(false);
   const [filterMode, setFilterMode] = useState<'all' | 'pending' | 'completed'>('pending');
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const [editingTaskName, setEditingTaskName] = useState('');
+  const [editingDueDate, setEditingDueDate] = useState('');
 
   useEffect(() => {
     // Fetch family members for the assignment dropdown
@@ -47,7 +52,7 @@ export default function Tasks({ user, tasks, apiFetch, onRefreshData }: TasksPro
       if (data.error) throw new Error(data.error);
       
       setNewTaskName('');
-      setAssignedToId('');
+      setAssignedToId('auto');
       setDueDate('');
       onRefreshData();
     } catch (err: any) {
@@ -106,11 +111,38 @@ export default function Tasks({ user, tasks, apiFetch, onRefreshData }: TasksPro
     }
   };
 
+  const beginEditTask = (task: Task) => {
+    setEditingTaskId(task.id);
+    setEditingTaskName(task.name);
+    setEditingDueDate(task.dueDate);
+  };
+
+  const handleSaveTaskEdit = async (taskId: string) => {
+    if (!editingTaskName.trim() || !editingDueDate) return;
+    try {
+      const data = await apiFetch(`/api/tasks/${taskId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: editingTaskName.trim(),
+          dueDate: editingDueDate,
+        }),
+      });
+      if (data.error) throw new Error(data.error);
+      setEditingTaskId(null);
+      setEditingTaskName('');
+      setEditingDueDate('');
+      onRefreshData();
+    } catch (err: any) {
+      alert(err.message || 'Failed to edit task');
+    }
+  };
+
   const filteredTasks = tasks.filter((t) => {
     if (filterMode === 'pending') return !t.completed;
     if (filterMode === 'completed') return t.completed;
     return true;
   });
+  const taskLimitReached = !billingStatus.isPremium && billingStatus.limits.tasks !== null && billingStatus.usage.tasks >= billingStatus.limits.tasks;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -172,6 +204,7 @@ export default function Tasks({ user, tasks, apiFetch, onRefreshData }: TasksPro
             {filteredTasks.length > 0 ? (
               filteredTasks.map((task) => {
                 const isAssignedToMe = task.assignedToId === user.id;
+                const isEditing = editingTaskId === task.id;
                 return (
                   <div
                     key={task.id}
@@ -184,7 +217,7 @@ export default function Tasks({ user, tasks, apiFetch, onRefreshData }: TasksPro
                         : 'bg-white border-slate-100 hover:border-slate-200'
                     }`}
                   >
-                    <div className="flex items-start gap-3">
+                    <div className="flex items-start gap-3 flex-1">
                       <button
                         type="button"
                         onClick={() => handleToggleTask(task.id, task.completed)}
@@ -196,33 +229,79 @@ export default function Tasks({ user, tasks, apiFetch, onRefreshData }: TasksPro
                           <Square className="h-5 w-5 text-slate-300" />
                         )}
                       </button>
-                      <div className="space-y-1">
-                        <span className={`text-sm font-semibold leading-relaxed ${task.completed ? 'line-through text-slate-500' : 'text-slate-900'}`}>
-                          {task.name}
-                        </span>
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
-                          <span className="flex items-center gap-1">
-                            <Calendar className="h-3 w-3" />
-                            Due: {task.dueDate}
-                          </span>
-                          <span className="flex items-center gap-1 font-medium">
-                            <UserCheck className="h-3 w-3" />
-                            {task.assignedToName ? (
-                              <span className={isAssignedToMe ? 'text-purple-700 font-bold' : 'text-slate-600'}>
-                                {isAssignedToMe ? 'Assigned to Me' : `Assigned to ${task.assignedToName}`}
-                              </span>
-                            ) : (
-                              <span className="text-amber-600 font-semibold uppercase text-[10px]">Unassigned</span>
-                            )}
-                          </span>
+                      {isEditing ? (
+                        <div className="space-y-2 flex-1">
+                          <input
+                            value={editingTaskName}
+                            onChange={(e) => setEditingTaskName(e.target.value)}
+                            className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-600"
+                          />
+                          <input
+                            type="date"
+                            value={editingDueDate}
+                            onChange={(e) => setEditingDueDate(e.target.value)}
+                            className="px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-600"
+                          />
                         </div>
-                      </div>
+                      ) : (
+                        <div className="space-y-1">
+                          <span className={`text-sm font-semibold leading-relaxed ${task.completed ? 'line-through text-slate-500' : 'text-slate-900'}`}>
+                            {task.name}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
+                            <span className="flex items-center gap-1">
+                              <Calendar className="h-3 w-3" />
+                              Due: {task.dueDate}
+                            </span>
+                            <span className="flex items-center gap-1 font-medium">
+                              <UserCheck className="h-3 w-3" />
+                              {task.assignedToName ? (
+                                <span className={isAssignedToMe ? 'text-purple-700 font-bold' : 'text-slate-600'}>
+                                  {isAssignedToMe ? 'Assigned to Me' : `Assigned to ${task.assignedToName}`}
+                                </span>
+                              ) : (
+                                <span className="text-amber-600 font-semibold uppercase text-[10px]">Unassigned</span>
+                              )}
+                            </span>
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     {/* Task Actions */}
                     <div className="flex items-center gap-2 pl-8 sm:pl-0">
+                      {isEditing ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleSaveTaskEdit(task.id)}
+                            className="p-1 text-emerald-600 hover:text-emerald-700 rounded transition cursor-pointer"
+                            title="Save Task"
+                          >
+                            <Check className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingTaskId(null)}
+                            className="p-1 text-slate-400 hover:text-slate-700 rounded transition cursor-pointer"
+                            title="Cancel Edit"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => beginEditTask(task)}
+                          className="p-1 text-slate-400 hover:text-purple-700 rounded transition cursor-pointer"
+                          title="Edit Task"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                      )}
+
                       {/* Volunteer Button */}
-                      {!task.completed && !isAssignedToMe && (
+                      {!isEditing && !task.completed && !isAssignedToMe && (
                         <button
                           type="button"
                           onClick={() => handleVolunteer(task.id)}
@@ -233,7 +312,7 @@ export default function Tasks({ user, tasks, apiFetch, onRefreshData }: TasksPro
                       )}
 
                       {/* Dropdown to assign or reassign task */}
-                      {!task.completed && (
+                      {!isEditing && !task.completed && (
                         <select
                           value={task.assignedToId || ''}
                           onChange={(e) => handleAssignTask(task.id, e.target.value)}
@@ -279,6 +358,29 @@ export default function Tasks({ user, tasks, apiFetch, onRefreshData }: TasksPro
             Add New Chores
           </h2>
 
+          {!billingStatus.isPremium && (
+            <div className={`mt-4 rounded-xl border p-3 text-xs ${taskLimitReached ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-slate-200 bg-slate-50 text-slate-600'}`}>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="font-black text-slate-900">Free plan task limit</p>
+                  <p className="mt-1 font-semibold">
+                    {billingStatus.usage.tasks}/{billingStatus.limits.tasks} family tasks used.
+                  </p>
+                </div>
+                {taskLimitReached && (
+                  <button
+                    type="button"
+                    onClick={() => openPremiumCheckout('monthly', { familyId: user.familyId, email: user.email })}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-slate-950 px-3 py-1.5 text-[10px] font-black text-white hover:bg-teal-800"
+                  >
+                    <Crown className="h-3.5 w-3.5" />
+                    Upgrade
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           <form onSubmit={handleAddTask} className="mt-4 space-y-4">
             <div>
               <label htmlFor="taskName" className="block text-xs font-semibold text-slate-700 uppercase">
@@ -305,7 +407,8 @@ export default function Tasks({ user, tasks, apiFetch, onRefreshData }: TasksPro
                 onChange={(e) => setAssignedToId(e.target.value)}
                 className="mt-1 block w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-600 text-sm transition"
               >
-                <option value="">-- Leave Unassigned (Family can volunteer) --</option>
+                <option value="auto">CareLoop chooses based on calendar availability</option>
+                <option value="">Leave unassigned (Family can volunteer)</option>
                 {familyMembers.map((member) => (
                   <option key={member.id} value={member.id}>
                     {member.name} ({member.role})
@@ -330,11 +433,11 @@ export default function Tasks({ user, tasks, apiFetch, onRefreshData }: TasksPro
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || taskLimitReached}
               className="w-full flex justify-center items-center gap-2 py-2.5 px-4 border border-transparent rounded-xl text-sm font-semibold text-white bg-purple-700 hover:bg-purple-800 focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:opacity-50 transition cursor-pointer"
             >
               <Check className="h-4 w-4" />
-              {loading ? 'Adding Task...' : 'Save Family Task'}
+              {loading ? 'Adding Task...' : taskLimitReached ? 'Task Limit Reached' : 'Save Family Task'}
             </button>
           </form>
         </div>

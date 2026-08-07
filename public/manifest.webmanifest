@@ -1,0 +1,18 @@
+{
+  "name": "CareLoop",
+  "short_name": "CareLoop",
+  "description": "Family caregiving coordination for adults caring for aging parents.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8faf7",
+  "theme_color": "#0f766e",
+  "icons": [
+    {
+      "src": "/careloop-logo.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

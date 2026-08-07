@@ -1,0 +1,535 @@
+import { type FormEvent, useEffect, useState } from 'react';
+import BrandLogo from './BrandLogo';
+import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
+import { db } from '../firebase';
+import {
+  Activity,
+  ArrowRight,
+  CalendarClock,
+  CheckCircle,
+  Cookie,
+  Download,
+  Facebook,
+  Instagram,
+  Mail,
+  Monitor,
+  Newspaper,
+  ShieldCheck,
+  Sparkles,
+  UsersRound,
+  X,
+} from 'lucide-react';
+import { openPremiumCheckout, premiumPriceOptions } from '../services/billing';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
+
+interface LandingPageProps {
+  onGetStarted: () => void;
+}
+
+export default function LandingPage({ onGetStarted }: LandingPageProps) {
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [installMessage, setInstallMessage] = useState('');
+  const [showWaitlistPopup, setShowWaitlistPopup] = useState(false);
+  const [popupEmail, setPopupEmail] = useState('');
+  const [newsletterEmail, setNewsletterEmail] = useState('');
+  const [signupStatus, setSignupStatus] = useState('');
+  const [cookieChoice, setCookieChoice] = useState(() => localStorage.getItem('careloop_cookie_choice') || '');
+  const googlePlayUrl = import.meta.env.VITE_GOOGLE_PLAY_URL || '';
+  const appStoreUrl = import.meta.env.VITE_APP_STORE_URL || '';
+  const contactEmail = import.meta.env.VITE_CARELOOP_CONTACT_EMAIL || 'luna.xinyu.zhang@gmail.com';
+  const instagramUrl = import.meta.env.VITE_CARELOOP_INSTAGRAM_URL || '';
+  const facebookUrl = import.meta.env.VITE_CARELOOP_FACEBOOK_URL || '';
+
+  useEffect(() => {
+    const handleBeforeInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as BeforeInstallPromptEvent);
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+  }, []);
+
+  useEffect(() => {
+    if (localStorage.getItem('careloop_waitlist_prompt_seen') === 'true') return;
+    const timer = window.setTimeout(() => setShowWaitlistPopup(true), 900);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const closeWaitlistPopup = () => {
+    localStorage.setItem('careloop_waitlist_prompt_seen', 'true');
+    setShowWaitlistPopup(false);
+  };
+
+  const saveSignup = async (email: string, kind: 'waitlist' | 'newsletter', source: 'landing-popup' | 'landing-newsletter') => {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      setSignupStatus('Please enter a valid email address.');
+      return;
+    }
+
+    await addDoc(collection(db, 'marketingSignups'), {
+      email: normalizedEmail,
+      kind,
+      source,
+      consentMarketing: true,
+      createdAt: serverTimestamp(),
+    });
+
+    setSignupStatus(kind === 'waitlist'
+      ? 'You are on the CareLoop waitlist. Thank you!'
+      : 'You are signed up for CareLoop updates.');
+  };
+
+  const handlePopupSignup = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    try {
+      await saveSignup(popupEmail, 'waitlist', 'landing-popup');
+      setPopupEmail('');
+      closeWaitlistPopup();
+    } catch {
+      setSignupStatus('CareLoop could not save your email. Please try again.');
+    }
+  };
+
+  const handleNewsletterSignup = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    try {
+      await saveSignup(newsletterEmail, 'newsletter', 'landing-newsletter');
+      setNewsletterEmail('');
+    } catch {
+      setSignupStatus('CareLoop could not save your email. Please try again.');
+    }
+  };
+
+  const handleCookieChoice = (choice: 'accepted' | 'rejected') => {
+    localStorage.setItem('careloop_cookie_choice', choice);
+    setCookieChoice(choice);
+  };
+
+  const handleDownloadApp = async () => {
+    const userAgent = navigator.userAgent.toLowerCase();
+    const isiOS = /iphone|ipad|ipod/.test(userAgent);
+    const isAndroid = /android/.test(userAgent);
+
+    if (isAndroid && googlePlayUrl) {
+      window.open(googlePlayUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+
+    if (isiOS && appStoreUrl) {
+      window.open(appStoreUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+
+    if (installPrompt) {
+      await installPrompt.prompt();
+      await installPrompt.userChoice;
+      setInstallPrompt(null);
+      return;
+    }
+
+    setInstallMessage('Open this site in Chrome, Edge, or Safari and choose Add to Home Screen or Install App.');
+  };
+
+  const pillars = [
+    {
+      icon: CalendarClock,
+      title: 'Shared care schedule',
+      copy: 'Keep medications, appointments, rides, and daily tasks visible to everyone helping out.',
+    },
+    {
+      icon: Sparkles,
+      title: 'AI care summaries',
+      copy: 'Turn check-ins and documents into concise updates that help families act sooner.',
+    },
+    {
+      icon: UsersRound,
+      title: 'Family coordination',
+      copy: 'Give caregivers, older adults, and observers one calm place to stay in sync.',
+    },
+  ];
+
+  const tiers = [
+    {
+      name: 'Free',
+      price: '$0',
+      description: 'For one family getting organized with starter limits.',
+      features: ['Private care circle', 'Up to 5 shared tasks total', 'Appointments and family notes', '5 CareLoop Companion AI updates per day'],
+      action: 'Use free web app',
+    },
+    {
+      name: 'Premium',
+      price: '$15+',
+      description: 'For families that want CareLoop to handle more coordination automatically.',
+      features: ['Unlimited shared tasks', 'Unlimited CareLoop Companion AI updates', 'Automatic AI task creation and assignment', 'Document summaries and organized follow-ups'],
+      action: 'Upgrade with Stripe',
+    },
+  ];
+
+  return (
+    <div className="min-h-screen bg-[#f8faf7] text-slate-950 font-sans">
+      <header className="absolute inset-x-0 top-0 z-20">
+        <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+          <a href="/" className="flex items-center gap-2" aria-label="CareLoop landing page">
+            <BrandLogo className="h-12 w-12" wordmarkClassName="font-display text-2xl font-black tracking-normal text-slate-950" />
+          </a>
+
+          <button
+            type="button"
+            onClick={onGetStarted}
+            className="inline-flex h-10 items-center gap-2 rounded-lg bg-slate-950 px-4 text-sm font-bold text-white shadow-lg shadow-slate-950/10 transition hover:bg-teal-800 focus:outline-none focus:ring-2 focus:ring-teal-300"
+          >
+            Use web app
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        </div>
+      </header>
+
+      <main>
+        <section className="relative min-h-[92vh] overflow-hidden bg-[#f8faf7]">
+          <div className="relative z-10 mx-auto grid min-h-[92vh] max-w-7xl items-center gap-10 px-4 pb-16 pt-28 sm:px-6 lg:grid-cols-[0.95fr_1.05fr] lg:px-8">
+            <div className="max-w-2xl">
+              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-teal-200 bg-white px-3 py-1.5 text-xs font-bold uppercase tracking-normal text-teal-800 shadow-sm">
+                <ShieldCheck className="h-4 w-4 text-teal-700" />
+                Private family care coordination
+              </div>
+              <h1 className="font-display text-5xl font-black leading-[1.02] tracking-normal text-slate-950 sm:text-6xl lg:text-7xl">
+                CareLoop
+              </h1>
+              <p className="mt-6 max-w-xl text-lg font-medium leading-8 text-slate-700 sm:text-xl">
+                A shared workspace for families caring for an aging parent, with tasks, appointments, reminders, notes, and care updates in one place.
+              </p>
+              <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+                <button
+                  type="button"
+                  onClick={handleDownloadApp}
+                  className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-teal-600 px-6 text-sm font-black text-white shadow-xl shadow-teal-900/20 transition hover:bg-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-300"
+                >
+                  Download app
+                  <Download className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onGetStarted}
+                  className="inline-flex h-12 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-6 text-sm font-black text-slate-950 shadow-sm transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-teal-300"
+                >
+                  Use web app
+                  <Monitor className="h-4 w-4" />
+                </button>
+              </div>
+              {installMessage && (
+                <p className="mt-3 max-w-md rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+                  {installMessage}
+                </p>
+              )}
+            </div>
+
+            <div className="relative">
+              <div className="mx-auto max-w-md rounded-[32px] border border-slate-200 bg-white p-4 shadow-2xl shadow-slate-900/12">
+                <div className="rounded-[24px] border border-slate-100 bg-[#fbf4ef] p-5">
+                  <div className="flex items-center justify-between">
+                    <BrandLogo className="h-14 w-14" showWordmark={false} />
+                    <span className="rounded-full bg-teal-100 px-3 py-1 text-[10px] font-black uppercase tracking-normal text-teal-800">
+                      Care circle
+                    </span>
+                  </div>
+                  <div className="mt-6 grid gap-3">
+                    <div className="rounded-lg bg-white p-4 shadow-sm">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-black text-slate-900">Today</span>
+                        <Activity className="h-4 w-4 text-teal-700" />
+                      </div>
+                      <div className="mt-3 space-y-2">
+                        <div className="h-2.5 w-5/6 rounded-full bg-teal-200" />
+                        <div className="h-2.5 w-2/3 rounded-full bg-purple-200" />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="rounded-lg bg-white p-4 shadow-sm">
+                        <div className="h-8 w-8 rounded-lg bg-purple-100" />
+                        <div className="mt-4 h-2.5 rounded-full bg-slate-200" />
+                      </div>
+                      <div className="rounded-lg bg-white p-4 shadow-sm">
+                        <div className="h-8 w-8 rounded-lg bg-teal-100" />
+                        <div className="mt-4 h-2.5 rounded-full bg-slate-200" />
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-slate-950 p-4 text-white">
+                      <Sparkles className="h-5 w-5 text-amber-300" />
+                      <div className="mt-3 h-2.5 w-4/5 rounded-full bg-white/60" />
+                      <div className="mt-2 h-2.5 w-2/5 rounded-full bg-white/30" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="how-it-works" className="bg-white py-16 sm:py-20">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="grid gap-8 lg:grid-cols-[0.9fr_1.1fr] lg:items-start">
+              <div>
+                <p className="text-sm font-black uppercase tracking-normal text-teal-700">Built for real family logistics</p>
+                <h2 className="mt-3 font-display text-3xl font-black tracking-normal text-slate-950 sm:text-4xl">
+                  Less chasing updates. More confidence that care is covered.
+                </h2>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-3">
+                {pillars.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <article key={item.title} className="rounded-lg border border-slate-200 bg-slate-50 p-5">
+                      <Icon className="h-6 w-6 text-teal-700" />
+                      <h3 className="mt-4 text-base font-black text-slate-950">{item.title}</h3>
+                      <p className="mt-2 text-sm leading-6 text-slate-600">{item.copy}</p>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="bg-[#f8faf7] py-16 sm:py-20">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="max-w-2xl">
+              <p className="text-sm font-black uppercase tracking-normal text-teal-700">Plans</p>
+              <h2 className="mt-3 font-display text-3xl font-black tracking-normal text-slate-950 sm:text-4xl">
+                Start free. Upgrade when your family needs more support.
+              </h2>
+            </div>
+
+            <div className="mt-8 grid gap-4 md:grid-cols-2">
+              {tiers.map((tier) => (
+                <article key={tier.name} className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div>
+                      <h3 className="font-display text-2xl font-black tracking-normal text-slate-950">{tier.name}</h3>
+                      <p className="mt-2 text-sm font-medium leading-6 text-slate-600">{tier.description}</p>
+                    </div>
+                    <span className="rounded-lg bg-slate-950 px-3 py-2 text-sm font-black text-white">{tier.price}</span>
+                  </div>
+
+                  <ul className="mt-6 grid gap-3">
+                    {tier.features.map((feature) => (
+                      <li key={feature} className="flex items-center gap-2 text-sm font-bold text-slate-700">
+                        <span className="h-2 w-2 rounded-full bg-teal-500" />
+                        {feature}
+                      </li>
+                    ))}
+                  </ul>
+
+                  {tier.name === 'Premium' ? (
+                    <div className="mt-6 grid gap-2 sm:grid-cols-3">
+                      {premiumPriceOptions.map((option) => (
+                        <button
+                          key={option.id}
+                          type="button"
+                          onClick={() => openPremiumCheckout(option.id)}
+                          className="min-h-20 rounded-lg border border-slate-300 bg-white px-3 py-3 text-left transition hover:border-teal-500 hover:bg-teal-50 focus:outline-none focus:ring-2 focus:ring-teal-300"
+                        >
+                          <span className="block text-xs font-black text-slate-500">{option.label}</span>
+                          <span className="mt-1 block text-xl font-black text-slate-950">{option.price}</span>
+                          <span className="mt-0.5 block text-[10px] font-bold text-slate-500">{option.detail}</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={onGetStarted}
+                      className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-teal-600 px-4 text-sm font-black text-white transition hover:bg-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-300"
+                    >
+                      {tier.action}
+                      <ArrowRight className="h-4 w-4" />
+                    </button>
+                  )}
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="bg-white py-16 sm:py-20">
+          <div className="mx-auto grid max-w-7xl gap-8 px-4 sm:px-6 lg:grid-cols-[1fr_0.9fr] lg:px-8">
+            <div className="rounded-lg border border-slate-200 bg-[#f8faf7] p-6">
+              <div className="flex items-center gap-2 text-teal-700">
+                <Newspaper className="h-5 w-5" />
+                <p className="text-sm font-black uppercase tracking-normal">CareLoop updates</p>
+              </div>
+              <h2 className="mt-3 font-display text-3xl font-black tracking-normal text-slate-950">
+                Join the newsletter
+              </h2>
+              <p className="mt-3 max-w-xl text-sm font-medium leading-6 text-slate-600">
+                Get product updates, caregiving coordination tips, and early access notes as CareLoop grows.
+              </p>
+              <form onSubmit={handleNewsletterSignup} className="mt-5 flex flex-col gap-3 sm:flex-row">
+                <label htmlFor="newsletter-email" className="sr-only">Email address</label>
+                <input
+                  id="newsletter-email"
+                  type="email"
+                  required
+                  value={newsletterEmail}
+                  onChange={(event) => setNewsletterEmail(event.target.value)}
+                  placeholder="you@example.com"
+                  className="h-12 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-950 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-200"
+                />
+                <button
+                  type="submit"
+                  className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-slate-950 px-5 text-sm font-black text-white transition hover:bg-teal-800 focus:outline-none focus:ring-2 focus:ring-teal-300"
+                >
+                  Sign up
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </form>
+              {signupStatus && (
+                <p className="mt-3 flex items-center gap-2 text-xs font-bold text-teal-800">
+                  <CheckCircle className="h-4 w-4" />
+                  {signupStatus}
+                </p>
+              )}
+            </div>
+
+            <div className="rounded-lg border border-slate-200 bg-white p-6">
+              <p className="text-sm font-black uppercase tracking-normal text-teal-700">Connect</p>
+              <h2 className="mt-3 font-display text-3xl font-black tracking-normal text-slate-950">
+                Follow CareLoop
+              </h2>
+              <div className="mt-6 grid gap-3">
+                <a
+                  href={`mailto:${contactEmail}`}
+                  className="flex items-center justify-between rounded-lg border border-slate-200 px-4 py-3 text-sm font-black text-slate-800 transition hover:border-teal-500 hover:bg-teal-50"
+                >
+                  <span className="flex items-center gap-2"><Mail className="h-5 w-5 text-teal-700" /> Email</span>
+                  <span className="text-xs font-bold text-slate-500">{contactEmail}</span>
+                </a>
+                <a
+                  href={instagramUrl || '#'}
+                  target={instagramUrl ? '_blank' : undefined}
+                  rel={instagramUrl ? 'noopener noreferrer' : undefined}
+                  aria-disabled={!instagramUrl}
+                  className={`flex items-center justify-between rounded-lg border border-slate-200 px-4 py-3 text-sm font-black transition ${
+                    instagramUrl ? 'text-slate-800 hover:border-teal-500 hover:bg-teal-50' : 'cursor-not-allowed text-slate-400'
+                  }`}
+                >
+                  <span className="flex items-center gap-2"><Instagram className="h-5 w-5 text-pink-600" /> Instagram</span>
+                  <span className="text-xs font-bold">{instagramUrl ? 'Open' : 'Add URL'}</span>
+                </a>
+                <a
+                  href={facebookUrl || '#'}
+                  target={facebookUrl ? '_blank' : undefined}
+                  rel={facebookUrl ? 'noopener noreferrer' : undefined}
+                  aria-disabled={!facebookUrl}
+                  className={`flex items-center justify-between rounded-lg border border-slate-200 px-4 py-3 text-sm font-black transition ${
+                    facebookUrl ? 'text-slate-800 hover:border-teal-500 hover:bg-teal-50' : 'cursor-not-allowed text-slate-400'
+                  }`}
+                >
+                  <span className="flex items-center gap-2"><Facebook className="h-5 w-5 text-blue-700" /> Facebook</span>
+                  <span className="text-xs font-bold">{facebookUrl ? 'Open' : 'Add URL'}</span>
+                </a>
+                <a
+                  href="/privacy"
+                  className="flex items-center justify-between rounded-lg border border-slate-200 px-4 py-3 text-sm font-black text-slate-800 transition hover:border-teal-500 hover:bg-teal-50"
+                >
+                  <span className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-teal-700" /> Privacy Policy</span>
+                  <span className="text-xs font-bold text-slate-500">Open</span>
+                </a>
+                <a
+                  href="/terms"
+                  className="flex items-center justify-between rounded-lg border border-slate-200 px-4 py-3 text-sm font-black text-slate-800 transition hover:border-teal-500 hover:bg-teal-50"
+                >
+                  <span className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-teal-700" /> Terms of Service</span>
+                  <span className="text-xs font-bold text-slate-500">Open</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      {showWaitlistPopup && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/40 px-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-lg bg-white p-6 shadow-2xl">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-sm font-black uppercase tracking-normal text-teal-700">CareLoop waitlist</p>
+                <h2 className="mt-2 font-display text-3xl font-black tracking-normal text-slate-950">
+                  Get new CareLoop updates
+                </h2>
+                <p className="mt-2 text-sm font-medium leading-6 text-slate-600">
+                  Join the list for product news, early access updates, and family caregiving coordination tips.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeWaitlistPopup}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition hover:bg-slate-50 hover:text-slate-950"
+                aria-label="Close waitlist popup"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handlePopupSignup} className="mt-5 space-y-3">
+              <label htmlFor="waitlist-email" className="sr-only">Email address</label>
+              <input
+                id="waitlist-email"
+                type="email"
+                required
+                value={popupEmail}
+                onChange={(event) => setPopupEmail(event.target.value)}
+                placeholder="you@example.com"
+                className="h-12 w-full rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-950 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-200"
+              />
+              <button
+                type="submit"
+                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-teal-600 px-5 text-sm font-black text-white transition hover:bg-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-300"
+              >
+                Join waitlist
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {!cookieChoice && (
+        <div className="fixed bottom-4 left-4 right-4 z-[70] mx-auto max-w-4xl rounded-lg border border-slate-200 bg-white p-4 shadow-2xl shadow-slate-900/15">
+          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+            <div className="flex items-start gap-3">
+              <Cookie className="mt-0.5 h-5 w-5 shrink-0 text-teal-700" />
+              <div>
+                <p className="text-sm font-black text-slate-950">Cookie preferences</p>
+                <p className="mt-1 text-xs font-semibold leading-5 text-slate-600">
+                  CareLoop uses essential local storage for sign-in, app preferences, and signup prompts. You can accept or reject non-essential cookies.
+                </p>
+              </div>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              <button
+                type="button"
+                onClick={() => handleCookieChoice('rejected')}
+                className="inline-flex h-10 items-center justify-center rounded-lg border border-slate-300 px-4 text-xs font-black text-slate-800 transition hover:bg-slate-50"
+              >
+                Reject
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCookieChoice('accepted')}
+                className="inline-flex h-10 items-center justify-center rounded-lg bg-slate-950 px-4 text-xs font-black text-white transition hover:bg-teal-800"
+              >
+                Accept
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

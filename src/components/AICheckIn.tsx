@@ -1,28 +1,31 @@
 import { useState, useRef, FormEvent } from 'react';
-import { User, AIUpdateSuggestion } from '../types';
-import { Sparkles, Mic, MicOff, Send, CheckCircle, AlertTriangle, Plus, ClipboardList, RefreshCw } from 'lucide-react';
+import { BillingStatus, User, AIUpdateSuggestion } from '../types';
+import { analyzeCheckInLocally } from '../services/localAi';
+import { Sparkles, Mic, MicOff, Send, CheckCircle, AlertTriangle, Plus, ClipboardList, RefreshCw, Crown } from 'lucide-react';
+import { openPremiumCheckout } from '../services/billing';
 
 interface AICheckInProps {
   user: User;
+  billingStatus: BillingStatus;
   apiFetch: (url: string, options?: RequestInit) => Promise<any>;
   onRefreshData: () => void;
 }
 
-export default function AICheckIn({ user, apiFetch, onRefreshData }: AICheckInProps) {
+export default function AICheckIn({ user, billingStatus, apiFetch, onRefreshData }: AICheckInProps) {
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   
   // AI Results
   const [aiResult, setAiResult] = useState<AIUpdateSuggestion | null>(null);
-  // Selected tasks from the AI's suggestions that the user wants to keep
-  const [selectedTasks, setSelectedTasks] = useState<Record<string, boolean>>({});
-  const [savingResult, setSavingResult] = useState(false);
+  const [autoSavedTasks, setAutoSavedTasks] = useState<string[]>([]);
+  const [autoAssigneeName, setAutoAssigneeName] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
   // Voice recording simulation
   const [isRecording, setIsRecording] = useState(false);
   const recordingTimer = useRef<NodeJS.Timeout | null>(null);
+  const aiLimitReached = !billingStatus.isPremium && billingStatus.limits.aiUpdatesPerDay !== null && billingStatus.usage.aiUpdatesToday >= billingStatus.limits.aiUpdatesPerDay;
 
   const handleSimulateVoice = () => {
     if (isRecording) {
@@ -49,82 +52,79 @@ export default function AICheckIn({ user, apiFetch, onRefreshData }: AICheckInPr
   const handleProcessCheckIn = async (e: FormEvent) => {
     e.preventDefault();
     if (!message.trim()) return;
+    if (aiLimitReached) {
+      setError(`Free families can use ${billingStatus.limits.aiUpdatesPerDay} CareLoop Companion updates per day. Upgrade to Premium for unlimited AI support.`);
+      return;
+    }
 
     setLoading(true);
     setError(null);
     setAiResult(null);
+    setAutoSavedTasks([]);
+    setAutoAssigneeName(null);
     setSaveSuccess(false);
 
     try {
-      const data = await apiFetch('/api/ai/checkin', {
-        method: 'POST',
-        body: JSON.stringify({ message }),
-      });
-      if (data.error) throw new Error(data.error);
+      const data = analyzeCheckInLocally(message);
+      const remainingTaskSlots = billingStatus.limits.tasks === null
+        ? Number.POSITIVE_INFINITY
+        : Math.max(billingStatus.limits.tasks - billingStatus.usage.tasks, 0);
+      if (!billingStatus.isPremium && data.suggestedTasks.length > remainingTaskSlots) {
+        throw new Error(`This check-in would create ${data.suggestedTasks.length} tasks, but the Free plan only has ${remainingTaskSlots} task slot${remainingTaskSlots === 1 ? '' : 's'} left. Upgrade to Premium for unlimited automatic task creation.`);
+      }
+      const assignedToId = 'auto';
+      let assignedName = 'the best available caregiver';
 
-      setAiResult(data);
-      // Select all suggested tasks by default for convenience
-      const initialSelection: Record<string, boolean> = {};
-      data.suggestedTasks.forEach((task: string) => {
-        initialSelection[task] = true;
-      });
-      setSelectedTasks(initialSelection);
-    } catch (err: any) {
-      setError(err.message || 'Failed to analyze check-in. Check your Gemini API connection.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const toggleTaskSelection = (task: string) => {
-    setSelectedTasks((prev) => ({
-      ...prev,
-      [task]: !prev[task],
-    }));
-  };
-
-  const handleConfirmAndSave = async () => {
-    if (!aiResult) return;
-    setSavingResult(true);
-    setError(null);
-
-    try {
-      // Save all checked tasks to the shared database
-      const tasksToSave = Object.entries(selectedTasks)
-        .filter(([_, checked]) => checked)
-        .map(([taskName, _]) => taskName);
-
-      for (const taskName of tasksToSave) {
-        // Set tomorrow as default due date for new urgent tasks
+      const savedTaskNames: string[] = [];
+      for (const taskName of data.suggestedTasks) {
         const tomorrow = new Date();
         tomorrow.setDate(tomorrow.getDate() + 1);
         const formattedDate = tomorrow.toISOString().split('T')[0];
 
-        const data = await apiFetch('/api/tasks', {
+        const created = await apiFetch('/api/tasks', {
           method: 'POST',
           body: JSON.stringify({
             name: taskName,
             dueDate: formattedDate,
+            assignedToId,
+            requestedBy: 'careloop',
           }),
         });
-        if (data.error) throw new Error(data.error);
+        if (created.error) throw new Error(created.error);
+        if (created.task?.assignedToName) assignedName = created.task.assignedToName;
+        savedTaskNames.push(taskName);
       }
 
-      // Add check-in notes as a summary log for the caregivers
-      const summaryText = `Elderly Update Check-In:\n"${message}"\n\nAI Summary:\n${aiResult.summary}`;
+      const assignedLine = `Assigned follow-up tasks to ${assignedName} based on availability and current workload.`;
+      const summaryText = [
+        'CareLoop Companion automatic check-in:',
+        `"${message}"`,
+        '',
+        `Friendly summary: ${data.summary}`,
+        assignedLine,
+        '',
+        'Tasks created:',
+        ...savedTaskNames.map((taskName) => `- ${taskName}`),
+        '',
+        'Non-medical suggestions:',
+        ...data.suggestedActions.map((action) => `- ${action}`),
+      ].join('\n');
+
       await apiFetch('/api/summaries/generate', {
         method: 'POST',
-        body: JSON.stringify({ manualSummary: summaryText }), // Optional trigger
+        body: JSON.stringify({ manualSummary: summaryText }),
       });
 
+      setAiResult(data);
+      setAutoSavedTasks(savedTaskNames);
+      setAutoAssigneeName(assignedName);
       setSaveSuccess(true);
       setMessage('');
-      setAiResult(null);
       onRefreshData();
     } catch (err: any) {
-      setError(err.message || 'Failed to save confirmed tasks.');
+      setError(err.message || 'Failed to process and save the check-in.');
     } finally {
-      setSavingResult(false);
+      setLoading(false);
     }
   };
 
@@ -137,10 +137,31 @@ export default function AICheckIn({ user, apiFetch, onRefreshData }: AICheckInPr
         <div className="text-xs">
           <span className="font-bold block text-amber-950 uppercase tracking-wider text-[10px]">Medical Safety Disclaimer</span>
           <p className="leading-relaxed">
-            CareLoop AI analyzes logs for non-medical coordination (errands, scheduling, chores). It does not diagnose illnesses or recommend treatment. Call local emergency services (e.g., 911) for immediate medical help.
+            CareLoop Companion analyzes notes for non-medical coordination (errands, scheduling, chores). It does not diagnose illnesses or recommend treatment. Call local emergency services (e.g., 911) for immediate medical help.
           </p>
         </div>
       </div>
+
+      {!billingStatus.isPremium && (
+        <div className={`rounded-2xl border p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between ${aiLimitReached ? 'border-amber-200 bg-amber-50' : 'border-slate-200 bg-white'}`}>
+          <div>
+            <p className="text-sm font-black text-slate-950">Free CareLoop Companion usage</p>
+            <p className="mt-1 text-xs font-semibold text-slate-500">
+              {billingStatus.usage.aiUpdatesToday}/{billingStatus.limits.aiUpdatesPerDay} AI updates used today. Premium removes this daily cap.
+            </p>
+          </div>
+          {aiLimitReached && (
+            <button
+              type="button"
+              onClick={() => openPremiumCheckout('monthly', { familyId: user.familyId, email: user.email })}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-slate-950 px-4 text-xs font-black text-white hover:bg-teal-800"
+            >
+              Upgrade to Premium
+              <Crown className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         
@@ -149,10 +170,10 @@ export default function AICheckIn({ user, apiFetch, onRefreshData }: AICheckInPr
           <div>
             <h2 className="font-display font-bold text-slate-900 text-lg flex items-center gap-2">
               <Sparkles className="h-5 w-5 text-purple-700" />
-              Elderly Parent Check-in Assistant
+              CareLoop Companion Check-In
             </h2>
             <p className="text-slate-500 text-xs mt-1">
-              Provide updates through text or simulated voice. CareLoop AI will organize needs into actionable family tasks.
+              Provide updates through text or simulated voice. CareLoop Companion will organize needs into friendly, actionable family tasks.
             </p>
           </div>
 
@@ -201,19 +222,19 @@ export default function AICheckIn({ user, apiFetch, onRefreshData }: AICheckInPr
 
             <button
               type="submit"
-              disabled={loading || isRecording}
+              disabled={loading || isRecording || aiLimitReached}
               id="ai-analyze-btn"
               className="w-full py-3 px-4 bg-purple-700 hover:bg-purple-800 text-white rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition disabled:opacity-50 cursor-pointer"
             >
               {loading ? (
                 <>
                   <RefreshCw className="h-4 w-4 animate-spin" />
-                  Analyzing Update with CareLoop AI...
+                  Organizing update with CareLoop Companion...
                 </>
               ) : (
                 <>
                   <Send className="h-4 w-4" />
-                  Submit Check-In
+                  {aiLimitReached ? 'Daily AI Limit Reached' : 'Send Update to Family'}
                 </>
               )}
             </button>
@@ -224,7 +245,7 @@ export default function AICheckIn({ user, apiFetch, onRefreshData }: AICheckInPr
               <CheckCircle className="h-5 w-5 text-emerald-600 mt-0.5 shrink-0" />
               <div>
                 <span className="font-bold text-emerald-950 block text-xs">Update Processed Successfully!</span>
-                <p className="text-xs">Your confirmed tasks have been successfully saved to the shared family board, and are visible to everyone.</p>
+                <p className="text-xs">CareLoop Companion created the family update and assigned follow-up tasks automatically.</p>
               </div>
             </div>
           )}
@@ -241,9 +262,11 @@ export default function AICheckIn({ user, apiFetch, onRefreshData }: AICheckInPr
           {aiResult ? (
             <div className="space-y-6">
               <div>
-                <span className="text-[10px] uppercase font-bold tracking-widest text-purple-700 block mb-1">AI Recommendation Results</span>
-                <h3 className="font-display font-extrabold text-slate-900 text-base">Verify AI-Suggested Actions</h3>
-                <p className="text-xs text-slate-500 mt-0.5">Please confirm or edit these items before saving them to the family dashboard.</p>
+                <span className="text-[10px] uppercase font-bold tracking-widest text-purple-700 block mb-1">CareLoop Companion Results</span>
+                <h3 className="font-display font-extrabold text-slate-900 text-base">Actions Saved Automatically</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  The update was posted to the family dashboard and follow-ups were assigned{autoAssigneeName ? ` to ${autoAssigneeName}` : ''}.
+                </p>
               </div>
 
               {/* Summary Section */}
@@ -256,28 +279,20 @@ export default function AICheckIn({ user, apiFetch, onRefreshData }: AICheckInPr
 
               {/* Tasks Checklist */}
               <div className="space-y-2">
-                <span className="text-xs font-bold text-slate-400 uppercase tracking-wide block">Actionable Tasks to Add</span>
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-wide block">Tasks Created</span>
                 <div className="space-y-2">
-                  {aiResult.suggestedTasks.map((task) => (
-                    <button
+                  {(autoSavedTasks.length > 0 ? autoSavedTasks : aiResult.suggestedTasks).map((task) => (
+                    <div
                       key={task}
-                      type="button"
                       id={`ai-task-${task}`}
-                      onClick={() => toggleTaskSelection(task)}
-                      className={`w-full p-3 rounded-lg border text-left text-xs font-semibold flex items-center justify-between transition cursor-pointer ${
-                        selectedTasks[task]
-                          ? 'bg-purple-50/50 border-purple-200 text-purple-900'
-                          : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
-                      }`}
+                      className="w-full p-3 rounded-lg border text-left text-xs font-semibold flex items-center justify-between transition bg-purple-50/50 border-purple-200 text-purple-900"
                     >
                       <span className="flex items-center gap-2">
-                        <Plus className={`h-4 w-4 ${selectedTasks[task] ? 'text-purple-700 font-bold' : 'text-slate-400'}`} />
+                        <Plus className="h-4 w-4 text-purple-700 font-bold" />
                         {task}
                       </span>
-                      {selectedTasks[task] && (
-                        <span className="bg-purple-100 text-purple-800 px-2 py-0.5 rounded text-[9px] font-bold">Selected</span>
-                      )}
-                    </button>
+                      <span className="bg-purple-100 text-purple-800 px-2 py-0.5 rounded text-[9px] font-bold">Created</span>
+                    </div>
                   ))}
                 </div>
               </div>
@@ -292,18 +307,9 @@ export default function AICheckIn({ user, apiFetch, onRefreshData }: AICheckInPr
                 </ul>
               </div>
 
-              {/* Action Buttons */}
-              <div className="pt-4 border-t border-slate-200">
-                <button
-                  type="button"
-                  onClick={handleConfirmAndSave}
-                  disabled={savingResult}
-                  id="confirm-ai-tasks-btn"
-                  className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-50 transition cursor-pointer"
-                >
-                  <CheckCircle className="h-4.5 w-4.5" />
-                  {savingResult ? 'Saving to Board...' : 'Confirm and Save Selected Chores'}
-                </button>
+              <div className="pt-4 border-t border-slate-200 text-xs text-emerald-700 font-bold flex items-center gap-2">
+                <CheckCircle className="h-4 w-4" />
+                Family dashboard updated
               </div>
             </div>
           ) : (
@@ -312,7 +318,7 @@ export default function AICheckIn({ user, apiFetch, onRefreshData }: AICheckInPr
               <div>
                 <p className="text-sm font-bold text-slate-700">Waiting for Check-In Update</p>
                 <p className="text-xs text-slate-400 max-w-xs mt-1">
-                  Type or record an update (e.g. pain level, chores, request) on the left. The AI Assistant will parse it in real-time.
+                  Type or record an update (e.g. mood, chores, request) on the left. CareLoop Companion will organize it in real time.
                 </p>
               </div>
             </div>

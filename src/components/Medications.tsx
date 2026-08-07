@@ -50,6 +50,15 @@ export default function Medications({ user, medications, apiFetch, onRefreshData
     }
   };
 
+  const handleMarkTaken = async (id: string) => {
+    try {
+      await apiFetch(`/api/medications/${id}/taken`, { method: 'POST' });
+      onRefreshData();
+    } catch (err: any) {
+      alert(err.message || 'Failed to confirm medication.');
+    }
+  };
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       
@@ -102,6 +111,18 @@ export default function Medications({ user, medications, apiFetch, onRefreshData
                       <Clock className="h-3 w-3" />
                       {med.reminderTime}
                     </span>
+                    {med.lastTakenAt && (
+                      <span className="mt-2 text-[10px] font-bold text-emerald-700 text-right">
+                        Taken {new Date(med.lastTakenAt).toLocaleString()}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleMarkTaken(med.id)}
+                      className="mt-3 rounded-lg bg-emerald-100 px-2 py-1 text-[10px] font-black text-emerald-800 hover:bg-emerald-200"
+                    >
+                      I took this
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleDeleteMedication(med.id)}
