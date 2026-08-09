@@ -431,7 +431,7 @@ exports.notifyAssignedTaskCreated = onDocumentCreated('families/{familyId}/tasks
 
   await sendToUser(task.assignedToId, {
     title: 'New CareLoop task',
-    body: `${task.name || 'A caregiving task'} was assigned to you.`,
+    body: 'A caregiving task was assigned to you. Open CareLoop to view details.',
     url: APP_URL,
     tag: `task-${event.params.taskId}`,
   });
@@ -444,7 +444,7 @@ exports.notifyAssignedTaskChanged = onDocumentUpdated('families/{familyId}/tasks
 
   await sendToUser(after.assignedToId, {
     title: 'CareLoop task reassigned',
-    body: `${after.name || 'A caregiving task'} is now assigned to you.`,
+    body: 'A caregiving task is now assigned to you. Open CareLoop to view details.',
     url: APP_URL,
     tag: `task-${event.params.taskId}`,
   });
@@ -457,7 +457,7 @@ exports.notifyAppointmentCreated = onDocumentCreated('families/{familyId}/appoin
 
   await sendToUser(assignedUserId, {
     title: 'New CareLoop appointment',
-    body: `${appointment.doctorType || 'Appointment'} is scheduled for ${formatDateTime(appointment.date, appointment.time)}.`,
+    body: `You have a CareLoop appointment on ${formatDateTime(appointment.date, appointment.time)}. Open CareLoop to view details.`,
     url: APP_URL,
     tag: `appointment-${event.params.appointmentId}`,
   });
@@ -469,7 +469,7 @@ exports.notifyAiUpdateCreated = onDocumentCreated('families/{familyId}/updates/{
 
   await notifyFamily(event.params.familyId, {
     title: 'CareLoop Companion update',
-    body: (update.summary || 'CareLoop Companion added a family update.').slice(0, 180),
+    body: 'CareLoop Companion added a private family update. Open CareLoop to view details.',
     url: APP_URL,
     tag: `ai-update-${event.params.updateId}`,
   });
@@ -536,7 +536,7 @@ exports.sendDailyCareLoopReminders = onSchedule(
         if (!task.assignedToId || task.lastReminderDate === today) continue;
         await sendToUser(task.assignedToId, {
           title: 'CareLoop task due today',
-          body: `${task.name || 'A caregiving task'} is due today.`,
+          body: 'A caregiving task is due today. Open CareLoop to view details.',
           url: APP_URL,
           tag: `task-reminder-${taskDoc.id}-${today}`,
         });
@@ -552,7 +552,7 @@ exports.sendDailyCareLoopReminders = onSchedule(
         if (!appointment.assignedToId || appointment.lastReminderDate === today) continue;
         await sendToUser(appointment.assignedToId, {
           title: 'CareLoop appointment today',
-          body: `${appointment.doctorType || 'Appointment'} is today at ${appointment.time || 'the scheduled time'}.`,
+          body: `You have a CareLoop appointment today at ${appointment.time || 'the scheduled time'}. Open CareLoop to view details.`,
           url: APP_URL,
           tag: `appointment-reminder-${appointmentDoc.id}-${today}`,
         });

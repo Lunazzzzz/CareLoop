@@ -15,6 +15,7 @@ import {
 import { db } from '../firebase';
 import { AICareSummary, Appointment, AvailabilityBlock, BillingStatus, Family, FamilyLoveNote, FamilyMessage, Medication, PinnedInfo, Task, User } from '../types';
 import { defaultBillingStatus, FREE_AI_DAILY_UPDATE_LIMIT, FREE_TASK_LIMIT } from './billing';
+import { decryptFields, encryptFields } from './encryption';
 
 const generateJoinCode = () => {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -38,6 +39,32 @@ const docWithId = <T>(snapshot: any): T => {
 
 const getFamilyRef = (familyId: string) => doc(db, 'families', familyId);
 const getFamilyCollection = (familyId: string, name: string) => collection(db, 'families', familyId, name);
+const sensitiveFieldsByCollection: Record<string, string[]> = {
+  appointments: ['doctorType'],
+  availability: ['note'],
+  elderProfiles: ['name', 'basicPreferences', 'optionalHealthConditions'],
+  medications: ['name', 'dosage', 'frequency'],
+  messages: ['message'],
+  tasks: ['name'],
+  updates: ['message', 'summary'],
+};
+
+async function getEncryptionContext(familyId: string) {
+  const family = await getFamily(familyId);
+  return { familyId, joinCode: family?.joinCode };
+}
+
+async function encryptFamilyRecord<T extends Record<string, any>>(familyId: string, collectionName: string, value: T) {
+  const fields = sensitiveFieldsByCollection[collectionName] || [];
+  if (!fields.length) return value;
+  return encryptFields(value, fields, await getEncryptionContext(familyId));
+}
+
+async function decryptFamilyRecord<T extends Record<string, any>>(familyId: string, collectionName: string, value: T) {
+  const fields = sensitiveFieldsByCollection[collectionName] || [];
+  if (!fields.length) return value;
+  return decryptFields(value, fields, await getEncryptionContext(familyId));
+}
 
 export async function getUserProfile(userId: string): Promise<User | null> {
   const snapshot = await getDoc(doc(db, 'users', userId));
@@ -112,11 +139,12 @@ export async function joinFamilyByCode(user: User, joinCode: string) {
 
 export async function createElderProfile(familyId: string, profile: { name: string; age?: number; basicPreferences?: string; optionalHealthConditions?: string }) {
   const profileRef = doc(collection(db, 'families', familyId, 'elderProfiles'));
-  await setDoc(profileRef, withoutUndefined({
+  const elderProfile = withoutUndefined({
     id: profileRef.id,
     ...profile,
     createdAt: serverTimestamp(),
-  }));
+  });
+  await setDoc(profileRef, await encryptFamilyRecord(familyId, 'elderProfiles', elderProfile));
   return { id: profileRef.id, ...profile };
 }
 
@@ -168,24 +196,28 @@ function toMinutes(value?: string) {
 
 async function listFamilyItems<T>(familyId: string, collectionName: string) {
   const snapshot = await getDocs(getFamilyCollection(familyId, collectionName));
-  return snapshot.docs.map((item) => {
+  const records = snapshot.docs.map((item) => {
     const data = docWithId<any>(item);
     Object.keys(data).forEach((key) => {
       if (data[key] === null) delete data[key];
     });
     return data as T;
   });
+  return Promise.all(records.map((record) => decryptFamilyRecord(familyId, collectionName, record as Record<string, any>) as Promise<T>));
 }
 
 async function listUpdates(familyId: string) {
   const snapshot = await getDocs(getFamilyCollection(familyId, 'updates'));
-  return snapshot.docs.map((item) => {
+  const context = await getEncryptionContext(familyId);
+  const updates = await Promise.all(snapshot.docs.map(async (item) => {
     const data = item.data();
+    const summary = await decryptFields({ summary: data.summary }, ['summary'], context);
     return {
-      summary: data.summary,
+      summary: summary.summary,
       timestamp: data.timestamp || data.createdAt?.toDate?.().toISOString?.() || new Date().toISOString(),
     } as AICareSummary;
-  }).sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+  }));
+  return updates.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 }
 
 function todayKey() {
@@ -235,7 +267,7 @@ async function ensureAiUpdateQuota(familyId: string) {
 
 async function addUpdate(familyId: string, summary: string) {
   const timestamp = new Date().toISOString();
-  await addDoc(getFamilyCollection(familyId, 'updates'), { summary, timestamp, source: 'ai', createdAt: serverTimestamp() });
+  await addDoc(getFamilyCollection(familyId, 'updates'), await encryptFamilyRecord(familyId, 'updates', { summary, timestamp, source: 'ai', createdAt: serverTimestamp() }));
   return { summary, timestamp };
 }
 
@@ -285,7 +317,7 @@ export async function firestoreApiFetch(user: User | null, url: string, options:
       frequency: body.frequency,
       reminderTime: body.reminderTime,
     });
-    await setDoc(medRef, medication);
+    await setDoc(medRef, await encryptFamilyRecord(familyId, 'medications', medication));
     return { medication };
   }
 
@@ -323,7 +355,7 @@ export async function firestoreApiFetch(user: User | null, url: string, options:
       assignedToId: finalAssignedToId === 'auto' ? undefined : finalAssignedToId,
       assignedToName,
     });
-    await setDoc(appointmentRef, appointment);
+    await setDoc(appointmentRef, await encryptFamilyRecord(familyId, 'appointments', appointment));
     return { appointment };
   }
 
@@ -365,16 +397,16 @@ export async function firestoreApiFetch(user: User | null, url: string, options:
       requestedBy: body.requestedBy || undefined,
       assignmentStatus: finalAssignedToId ? 'requested' : 'unassigned',
     });
-    await setDoc(taskRef, task);
+    await setDoc(taskRef, await encryptFamilyRecord(familyId, 'tasks', task));
     return { task };
   }
 
   if (url.match(/^\/api\/tasks\/[^/]+$/) && method === 'PATCH') {
     const taskId = url.split('/').pop()!;
-    await updateDoc(doc(db, 'families', familyId, 'tasks', taskId), withoutUndefined({
+    await updateDoc(doc(db, 'families', familyId, 'tasks', taskId), await encryptFamilyRecord(familyId, 'tasks', withoutUndefined({
       name: body.name,
       dueDate: body.dueDate,
-    }));
+    })));
     return { success: true };
   }
 
@@ -401,9 +433,11 @@ export async function firestoreApiFetch(user: User | null, url: string, options:
   if (url === '/api/notes' && method === 'GET') {
     const snapshot = await getDocs(query(getFamilyCollection(familyId, 'updates'), where('type', '==', 'note')));
     const notes = snapshot.docs
-      .map((item) => docWithId<FamilyLoveNote>(item))
-      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-    return { notes };
+      .map((item) => docWithId<FamilyLoveNote>(item));
+    const decryptedNotes = await Promise.all(notes.map((note) => decryptFamilyRecord(familyId, 'updates', note as unknown as Record<string, any>) as Promise<FamilyLoveNote>));
+    return {
+      notes: decryptedNotes.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()),
+    };
   }
 
   if (url === '/api/notes' && method === 'POST') {
@@ -418,7 +452,7 @@ export async function firestoreApiFetch(user: User | null, url: string, options:
       message: body.message,
       timestamp: new Date().toISOString(),
     };
-    await setDoc(noteRef, note);
+    await setDoc(noteRef, await encryptFamilyRecord(familyId, 'updates', note));
     return { note };
   }
 
@@ -438,7 +472,7 @@ export async function firestoreApiFetch(user: User | null, url: string, options:
       endTime: body.endTime,
       note: body.note,
     });
-    await setDoc(blockRef, block);
+    await setDoc(blockRef, await encryptFamilyRecord(familyId, 'availability', block));
     return { availability: block };
   }
 
@@ -464,7 +498,7 @@ export async function firestoreApiFetch(user: User | null, url: string, options:
       timestamp: new Date().toISOString(),
       source: 'user',
     };
-    await setDoc(messageRef, message);
+    await setDoc(messageRef, await encryptFamilyRecord(familyId, 'messages', message));
     return { message };
   }
 
@@ -472,7 +506,7 @@ export async function firestoreApiFetch(user: User | null, url: string, options:
     const snapshot = await getDoc(doc(db, 'families', familyId, 'meta', 'pinnedInfo'));
     return {
       pinnedInfo: snapshot.exists()
-        ? snapshot.data() as PinnedInfo
+        ? await decryptFields(snapshot.data() as PinnedInfo, ['text'], await getEncryptionContext(familyId))
         : { text: 'Important family reminders will appear here.', updatedByName: 'CareLoop' },
     };
   }
@@ -483,7 +517,7 @@ export async function firestoreApiFetch(user: User | null, url: string, options:
       updatedAt: new Date().toISOString(),
       updatedByName: user.name,
     };
-    await setDoc(doc(db, 'families', familyId, 'meta', 'pinnedInfo'), pinnedInfo);
+    await setDoc(doc(db, 'families', familyId, 'meta', 'pinnedInfo'), await encryptFields(pinnedInfo, ['text'], await getEncryptionContext(familyId)));
     return { pinnedInfo };
   }
 

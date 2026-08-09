@@ -56,7 +56,23 @@ service cloud.firestore {
         && request.resource.data.role == resource.data.role;
 
       match /notificationTokens/{tokenId} {
-        allow read, create, update, delete: if isSelf(userId);
+        allow read, delete: if isSelf(userId);
+        allow create, update: if isSelf(userId)
+          && request.resource.data.keys().hasOnly([
+            'token',
+            'platform',
+            'userId',
+            'familyId',
+            'role',
+            'deviceLabel',
+            'createdAt',
+            'lastSeenAt'
+          ])
+          && request.resource.data.token is string
+          && request.resource.data.token.size() <= 4096
+          && request.resource.data.platform in ['web', 'native']
+          && request.resource.data.userId == userId
+          && request.resource.data.role in ['elder', 'caregiver', 'observer'];
       }
     }
 
@@ -78,7 +94,15 @@ service cloud.firestore {
           && request.resource.data.id == resource.data.id
           && request.resource.data.familyId == resource.data.familyId
           && request.resource.data.email == resource.data.email
-          && request.resource.data.role == resource.data.role;
+          && request.resource.data.role == resource.data.role
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'ownerId',
+            'plan',
+            'billingStatus',
+            'stripeCustomerId',
+            'stripeSubscriptionId',
+            'stripeCheckoutSessionId'
+          ]);
         allow delete: if isSelf(userId) || isFamilyOwner(familyId);
       }
 

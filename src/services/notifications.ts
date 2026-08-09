@@ -4,6 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { db, getCareLoopMessaging } from '../firebase';
 import { User } from '../types';
+import { sha256Base64Url } from './encryption';
 
 const vapidKey = import.meta.env.VITE_FIREBASE_VAPID_KEY || '';
 const tokenStorageKey = (userId: string) => `careloop_notification_token_${userId}`;
@@ -35,7 +36,8 @@ const getDeviceLabel = () => {
 };
 
 const saveNotificationToken = async (user: User, token: string, platform: 'native' | 'web') => {
-  await setDoc(doc(db, 'users', user.id, 'notificationTokens', token), {
+  const tokenId = await sha256Base64Url(token);
+  await setDoc(doc(db, 'users', user.id, 'notificationTokens', tokenId), {
     token,
     platform,
     userId: user.id,
@@ -121,7 +123,7 @@ export async function registerCareLoopNotifications(user: User) {
 }
 
 export async function removeCareLoopNotificationToken(userId: string, token: string) {
-  await deleteDoc(doc(db, 'users', userId, 'notificationTokens', token));
+  await deleteDoc(doc(db, 'users', userId, 'notificationTokens', await sha256Base64Url(token)));
   localStorage.removeItem(tokenStorageKey(userId));
 }
 
