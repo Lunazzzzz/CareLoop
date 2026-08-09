@@ -224,9 +224,9 @@ function todayKey() {
   return new Date().toISOString().slice(0, 10);
 }
 
-async function getBillingStatusForFamily(familyId: string): Promise<BillingStatus> {
+async function getBillingStatusForFamily(familyId: string, user?: User | null): Promise<BillingStatus> {
   const family = await getFamily(familyId);
-  const status = defaultBillingStatus(family);
+  const status = defaultBillingStatus(family, user);
   const [tasks, updates] = await Promise.all([
     listFamilyItems<Task>(familyId, 'tasks'),
     listFamilyItems<any>(familyId, 'updates'),
@@ -247,8 +247,8 @@ async function getBillingStatusForFamily(familyId: string): Promise<BillingStatu
   };
 }
 
-async function ensureTaskQuota(familyId: string) {
-  const status = await getBillingStatusForFamily(familyId);
+async function ensureTaskQuota(familyId: string, user?: User | null) {
+  const status = await getBillingStatusForFamily(familyId, user);
   if (status.isPremium) return status;
   if (status.usage.tasks >= FREE_TASK_LIMIT) {
     throw new Error(`Free families can create up to ${FREE_TASK_LIMIT} tasks. Upgrade to Premium for unlimited caregiving tasks.`);
@@ -256,8 +256,8 @@ async function ensureTaskQuota(familyId: string) {
   return status;
 }
 
-async function ensureAiUpdateQuota(familyId: string) {
-  const status = await getBillingStatusForFamily(familyId);
+async function ensureAiUpdateQuota(familyId: string, user?: User | null) {
+  const status = await getBillingStatusForFamily(familyId, user);
   if (status.isPremium) return status;
   if (status.usage.aiUpdatesToday >= FREE_AI_DAILY_UPDATE_LIMIT) {
     throw new Error(`Free families can use ${FREE_AI_DAILY_UPDATE_LIMIT} CareLoop Companion updates per day. Upgrade to Premium for unlimited AI support.`);
@@ -300,7 +300,7 @@ export async function firestoreApiFetch(user: User | null, url: string, options:
   }
 
   if (url === '/api/billing/status' && method === 'GET') {
-    return { billing: await getBillingStatusForFamily(familyId) };
+    return { billing: await getBillingStatusForFamily(familyId, user) };
   }
 
   if (url === '/api/medications' && method === 'GET') {
@@ -379,7 +379,7 @@ export async function firestoreApiFetch(user: User | null, url: string, options:
   }
 
   if (url === '/api/tasks' && method === 'POST') {
-    await ensureTaskQuota(familyId);
+    await ensureTaskQuota(familyId, user);
     const taskRef = doc(collection(db, 'families', familyId, 'tasks'));
     const autoAssignee = body.assignedToId === 'auto'
       ? await chooseBestCaregiver(familyId, body.dueDate)
@@ -527,7 +527,7 @@ export async function firestoreApiFetch(user: User | null, url: string, options:
   }
 
   if (url === '/api/summaries/generate' && method === 'POST') {
-    await ensureAiUpdateQuota(familyId);
+    await ensureAiUpdateQuota(familyId, user);
     if (body.manualSummary) return { summary: await addUpdate(familyId, body.manualSummary) };
     const [tasks, appointments, medications] = await Promise.all([
       listFamilyItems<Task>(familyId, 'tasks'),

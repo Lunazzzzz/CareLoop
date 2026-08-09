@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
 import { BillingStatus, User, Family } from '../types';
 import { Group, LogOut, Clipboard, Check, UserPlus, Crown, ExternalLink, ShieldCheck, Trash2, UserMinus } from 'lucide-react';
-import { createBillingPortalSession, getBillingPortalLink, openPremiumCheckout } from '../services/billing';
+import { createBillingPortalSession, getBillingPortalLink, isCareLoopAdmin, openPremiumCheckout } from '../services/billing';
 import NotificationSettings from './NotificationSettings';
-import { deleteMyCareLoopAccount, removeCareLoopFamilyMember } from '../services/account';
+import { deleteMyCareLoopAccount, removeCareLoopFamilyMember, setCareLoopComplimentaryPremium } from '../services/account';
 
 interface FamilySettingsProps {
   user: User;
@@ -26,6 +26,9 @@ export default function FamilySettings({ user, family, billingStatus, onLogout, 
   const [caregiverType, setCaregiverType] = useState<'family' | 'professional'>(user.caregiverType || 'family');
   const [aiCheckInsPerDay, setAiCheckInsPerDay] = useState(String(user.aiCheckInsPerDay || 3));
   const [profileStatus, setProfileStatus] = useState('');
+  const [premiumGrantEmail, setPremiumGrantEmail] = useState('');
+  const [premiumGrantStatus, setPremiumGrantStatus] = useState('');
+  const [premiumGrantLoading, setPremiumGrantLoading] = useState(false);
 
   useEffect(() => {
     const fetchFamily = async () => {
@@ -136,6 +139,31 @@ export default function FamilySettings({ user, family, billingStatus, onLogout, 
     }
   };
 
+  const handleComplimentaryPremium = async (enabled: boolean) => {
+    setPremiumGrantStatus('');
+    const email = premiumGrantEmail.trim().toLowerCase();
+    if (!email) {
+      setPremiumGrantStatus('Enter the CareLoop account email first.');
+      return;
+    }
+
+    setPremiumGrantLoading(true);
+    try {
+      const result = await setCareLoopComplimentaryPremium(email, enabled);
+      setPremiumGrantStatus(
+        enabled
+          ? `Complimentary Premium is now enabled for ${result.email}.`
+          : `Complimentary Premium is now disabled for ${result.email}.`,
+      );
+      setPremiumGrantEmail('');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Could not update complimentary Premium.';
+      setPremiumGrantStatus(message);
+    } finally {
+      setPremiumGrantLoading(false);
+    }
+  };
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       
@@ -240,6 +268,48 @@ export default function FamilySettings({ user, family, billingStatus, onLogout, 
         </div>
 
         <NotificationSettings user={user} />
+
+        {isCareLoopAdmin(user) && (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-5">
+            <div className="flex items-start gap-3">
+              <Crown className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+              <div className="w-full">
+                <h3 className="font-display text-base font-black text-slate-950">Admin Premium access</h3>
+                <p className="mt-1 text-xs font-semibold leading-5 text-amber-950/80">
+                  Grant or revoke complimentary Premium for a CareLoop user by account email. This does not charge them.
+                </p>
+                <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="email"
+                    value={premiumGrantEmail}
+                    onChange={(event) => setPremiumGrantEmail(event.target.value)}
+                    placeholder="user@example.com"
+                    className="h-10 min-w-0 flex-1 rounded-lg border border-amber-200 bg-white px-3 text-sm font-bold text-slate-900 outline-none focus:ring-2 focus:ring-amber-200"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleComplimentaryPremium(true)}
+                    disabled={premiumGrantLoading}
+                    className="inline-flex h-10 items-center justify-center rounded-lg bg-amber-600 px-4 text-xs font-black text-white hover:bg-amber-700 disabled:opacity-60"
+                  >
+                    Grant Premium
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleComplimentaryPremium(false)}
+                    disabled={premiumGrantLoading}
+                    className="inline-flex h-10 items-center justify-center rounded-lg border border-amber-300 bg-white px-4 text-xs font-black text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+                  >
+                    Revoke
+                  </button>
+                </div>
+                {premiumGrantStatus && (
+                  <p className="mt-2 text-xs font-bold text-amber-950">{premiumGrantStatus}</p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
           <h3 className="font-display text-base font-black text-slate-950">CareLoop profile settings</h3>

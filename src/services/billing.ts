@@ -1,16 +1,35 @@
-import { BillingStatus, Family } from '../types';
+import { BillingStatus, Family, User } from '../types';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../firebase';
 import { beginApplePremiumPurchase, isAppleNativeCareLoopApp } from './applePurchases';
 
 export const FREE_TASK_LIMIT = 5;
 export const FREE_AI_DAILY_UPDATE_LIMIT = 5;
+export const BOOTSTRAP_ADMIN_EMAILS = ['luna.xinyu.zhang@gmail.com'];
+
+export const isCareLoopAdmin = (user?: User | null) => {
+  const email = user?.email?.trim().toLowerCase();
+  return Boolean(user?.admin || (email && BOOTSTRAP_ADMIN_EMAILS.includes(email)));
+};
 
 export const getPlan = (family?: Family | null): 'free' | 'premium' => {
   return family?.plan === 'premium' ? 'premium' : 'free';
 };
 
 export const isPremiumPlan = (family?: Family | null) => getPlan(family) === 'premium';
+
+export const hasComplimentaryPremium = (user?: User | null) => {
+  if (isCareLoopAdmin(user)) return true;
+  if (!user?.complimentaryPremium) return false;
+  const until = user.complimentaryPremiumUntil as { toDate?: () => Date; seconds?: number } | string | undefined;
+  if (!until) return true;
+
+  const date = typeof until === 'string'
+    ? new Date(until)
+    : until.toDate?.() || (until.seconds ? new Date(until.seconds * 1000) : null);
+
+  return !date || Number.isNaN(date.getTime()) || date.getTime() > Date.now();
+};
 
 export const getPremiumPaymentLink = () => {
   return import.meta.env.VITE_STRIPE_PREMIUM_PAYMENT_LINK || '';
@@ -107,13 +126,14 @@ export const openPremiumCheckout = (
   openBillingLink(link);
 };
 
-export const defaultBillingStatus = (family?: Family | null): BillingStatus => {
-  const premium = isPremiumPlan(family);
+export const defaultBillingStatus = (family?: Family | null, user?: User | null): BillingStatus => {
+  const complimentaryPremium = hasComplimentaryPremium(user);
+  const premium = isPremiumPlan(family) || complimentaryPremium;
   return {
     plan: premium ? 'premium' : 'free',
     isPremium: premium,
-    billingStatus: family?.billingStatus,
-    currentPeriodEnd: family?.currentPeriodEnd,
+    billingStatus: complimentaryPremium ? 'active' : family?.billingStatus,
+    currentPeriodEnd: complimentaryPremium ? user?.complimentaryPremiumUntil : family?.currentPeriodEnd,
     limits: {
       tasks: premium ? null : FREE_TASK_LIMIT,
       aiUpdatesPerDay: premium ? null : FREE_AI_DAILY_UPDATE_LIMIT,

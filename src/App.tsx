@@ -112,7 +112,7 @@ export default function App() {
         if (profile.familyId) {
           const nextFamily = await getFamily(profile.familyId);
           setFamily(nextFamily);
-          setBillingStatus(defaultBillingStatus(nextFamily));
+          setBillingStatus(defaultBillingStatus(nextFamily, profile));
         } else {
           setFamily(null);
           setBillingStatus(defaultBillingStatus(null));
@@ -174,7 +174,7 @@ export default function App() {
 
       // 4. Fetch Billing
       const billingRes = await apiFetch('/api/billing/status');
-      setBillingStatus(billingRes.billing || defaultBillingStatus(family));
+      setBillingStatus(billingRes.billing || defaultBillingStatus(family, user));
 
       // 5. Fetch Summaries
       const sumRes = await apiFetch('/api/summaries');
@@ -215,7 +215,7 @@ export default function App() {
     if (authUser.familyId) {
       const nextFamily = await getFamily(authUser.familyId);
       setFamily(nextFamily);
-      setBillingStatus(defaultBillingStatus(nextFamily));
+      setBillingStatus(defaultBillingStatus(nextFamily, authUser));
     }
   };
 

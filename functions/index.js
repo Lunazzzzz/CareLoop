@@ -15,6 +15,12 @@ const stripeWebhookSecret = defineSecret('STRIPE_WEBHOOK_SECRET');
 const APP_URL = process.env.CARELOOP_APP_URL || 'https://careloop-51109.web.app/app';
 const PREMIUM_STATUSES = new Set(['active', 'trialing']);
 const NON_PREMIUM_STATUSES = new Set(['past_due', 'canceled', 'unpaid', 'incomplete', 'incomplete_expired', 'paused']);
+const BOOTSTRAP_ADMIN_EMAILS = new Set(
+  (process.env.CARELOOP_ADMIN_EMAILS || 'luna.xinyu.zhang@gmail.com')
+    .split(',')
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean),
+);
 
 async function getUserTokens(userId) {
   const snapshot = await db.collection('users').doc(userId).collection('notificationTokens').get();
@@ -211,6 +217,34 @@ async function getAuthedFamily(authUid) {
   return { familyId, family: familySnapshot.data() };
 }
 
+async function requireCareLoopAdmin(authUid) {
+  if (!authUid) {
+    throw new HttpsError('unauthenticated', 'Please sign in as a CareLoop admin.');
+  }
+
+  const userRecord = await admin.auth().getUser(authUid);
+  const email = (userRecord.email || '').toLowerCase();
+  const userSnapshot = await db.collection('users').doc(authUid).get();
+
+  if (BOOTSTRAP_ADMIN_EMAILS.has(email)) {
+    if (!userSnapshot.get('admin')) {
+      await db.collection('users').doc(authUid).set({
+        admin: true,
+        complimentaryPremium: true,
+        complimentaryPremiumReason: 'CareLoop admin',
+        adminUpdatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      }, { merge: true });
+    }
+    return { uid: authUid, email };
+  }
+
+  if (userSnapshot.exists && userSnapshot.get('admin') === true) {
+    return { uid: authUid, email };
+  }
+
+  throw new HttpsError('permission-denied', 'Only CareLoop admins can manage complimentary Premium.');
+}
+
 async function listCollectionRefs(parentRef, collectionNames) {
   return collectionNames.map((name) => parentRef.collection(name));
 }
@@ -335,6 +369,46 @@ exports.removeFamilyMember = onCall(
 
     logger.info('CareLoop family member removed by owner', { familyId, ownerId: authUid, targetUserId });
     return { success: true };
+  },
+);
+
+exports.setComplimentaryPremium = onCall(
+  {
+    region: 'us-central1',
+  },
+  async (request) => {
+    const actor = await requireCareLoopAdmin(request.auth?.uid);
+    const email = String(request.data?.email || '').trim().toLowerCase();
+    const enabled = request.data?.enabled === true;
+
+    if (!email || !email.includes('@')) {
+      throw new HttpsError('invalid-argument', 'Enter the user email to update.');
+    }
+
+    const users = await db.collection('users').where('email', '==', email).limit(2).get();
+    if (users.empty) {
+      throw new HttpsError('not-found', 'No CareLoop user was found with that email.');
+    }
+    if (users.size > 1) {
+      throw new HttpsError('failed-precondition', 'More than one user has that email. Contact support before changing Premium access.');
+    }
+
+    const targetRef = users.docs[0].ref;
+    await targetRef.set({
+      complimentaryPremium: enabled,
+      complimentaryPremiumReason: enabled ? `Granted by CareLoop admin ${actor.email}` : admin.firestore.FieldValue.delete(),
+      complimentaryPremiumUntil: admin.firestore.FieldValue.delete(),
+      complimentaryPremiumUpdatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      complimentaryPremiumUpdatedBy: actor.uid,
+    }, { merge: true });
+
+    logger.info('CareLoop complimentary Premium updated', {
+      actorUid: actor.uid,
+      targetUserId: targetRef.id,
+      enabled,
+    });
+
+    return { success: true, userId: targetRef.id, email, enabled };
   },
 );
 

@@ -11,6 +11,10 @@ export interface User {
   age?: number;
   basicPreferences?: string;
   optionalHealthConditions?: string;
+  admin?: boolean;
+  complimentaryPremium?: boolean;
+  complimentaryPremiumReason?: string;
+  complimentaryPremiumUntil?: unknown;
 }
 
 export interface ProactivePrompt {

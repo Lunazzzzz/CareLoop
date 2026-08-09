@@ -48,12 +48,30 @@ service cloud.firestore {
         && request.resource.data.id == userId
         && request.resource.data.email is string
         && request.resource.data.name is string
-        && validRole(request.resource.data.role);
+        && validRole(request.resource.data.role)
+        && !request.resource.data.keys().hasAny([
+          'complimentaryPremium',
+          'complimentaryPremiumReason',
+          'complimentaryPremiumUntil',
+          'complimentaryPremiumUpdatedAt',
+          'complimentaryPremiumUpdatedBy',
+          'admin',
+          'adminUpdatedAt'
+        ]);
       allow read: if isSelf(userId);
       allow update: if isSelf(userId)
         && request.resource.data.id == resource.data.id
         && request.resource.data.email == resource.data.email
-        && request.resource.data.role == resource.data.role;
+        && request.resource.data.role == resource.data.role
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'complimentaryPremium',
+          'complimentaryPremiumReason',
+          'complimentaryPremiumUntil',
+          'complimentaryPremiumUpdatedAt',
+          'complimentaryPremiumUpdatedBy',
+          'admin',
+          'adminUpdatedAt'
+        ]);
 
       match /notificationTokens/{tokenId} {
         allow read, delete: if isSelf(userId);
@@ -101,7 +119,14 @@ service cloud.firestore {
             'billingStatus',
             'stripeCustomerId',
             'stripeSubscriptionId',
-            'stripeCheckoutSessionId'
+            'stripeCheckoutSessionId',
+            'complimentaryPremium',
+            'complimentaryPremiumReason',
+            'complimentaryPremiumUntil',
+            'complimentaryPremiumUpdatedAt',
+            'complimentaryPremiumUpdatedBy',
+            'admin',
+            'adminUpdatedAt'
           ]);
         allow delete: if isSelf(userId) || isFamilyOwner(familyId);
       }
