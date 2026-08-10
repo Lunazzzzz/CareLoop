@@ -115,11 +115,11 @@ export async function joinFamilyByCode(user: User, joinCode: string) {
 
   const { familyId, familyName } = inviteSnapshot.data() as { familyId: string; familyName?: string };
   const updatedUser: User = { ...user, familyId };
-  await setDoc(doc(db, 'users', user.id), withoutUndefined(updatedUser), { merge: true });
   await setDoc(doc(db, 'families', familyId, 'members', user.id), withoutUndefined({
     ...updatedUser,
     joinCode: normalizedCode,
   }));
+  await setDoc(doc(db, 'users', user.id), withoutUndefined(updatedUser), { merge: true });
 
   const family = await getFamily(familyId);
   if (!family) {
