@@ -115,7 +115,7 @@ export default function FamilyMessages({ user, apiFetch, onRefreshData }: Family
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[0.72fr_1.28fr]">
       <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="rounded-2xl bg-amber-50 p-4">
-          <h2 className="font-display text-xl font-black text-slate-900 flex items-center gap-2">
+          <h2 className="font-display text-xl font-black text-teal-950 flex items-center gap-2">
             <Pin className="h-5 w-5 text-amber-700" />
             Pinned for everyone
           </h2>
@@ -127,13 +127,13 @@ export default function FamilyMessages({ user, apiFetch, onRefreshData }: Family
           value={pinnedDraft}
           onChange={(event) => setPinnedDraft(event.target.value)}
           rows={9}
-          className="mt-4 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-base font-semibold leading-7 text-slate-900 outline-none focus:ring-2 focus:ring-amber-400"
+          className="mt-4 w-full rounded-2xl border border-teal-100 bg-teal-50/30 px-4 py-3 text-base font-semibold leading-7 text-teal-950 outline-none focus:ring-2 focus:ring-amber-400"
           placeholder="Example: Dad prefers calls after dinner. Bring insurance card to Tuesday appointment."
         />
         <button
           type="button"
           onClick={handleSavePinned}
-          className="mt-3 inline-flex h-11 w-full items-center justify-center rounded-xl bg-slate-950 px-4 text-sm font-black text-white hover:bg-teal-800"
+          className="mt-3 inline-flex h-11 w-full items-center justify-center rounded-xl bg-teal-600 px-4 text-sm font-black text-white shadow-sm shadow-teal-900/10 hover:bg-teal-700"
         >
           Save pinned info
         </button>
@@ -142,21 +142,21 @@ export default function FamilyMessages({ user, apiFetch, onRefreshData }: Family
         )}
       </section>
 
-      <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex items-center justify-between border-b border-slate-100 bg-slate-950 px-5 py-4 text-white">
+      <section className="overflow-hidden rounded-3xl border border-teal-100 bg-white shadow-sm">
+        <div className="flex items-center justify-between border-b border-teal-100 bg-gradient-to-r from-teal-50 via-[#fff7ed] to-purple-50 px-5 py-4 text-teal-950">
           <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-500">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-600 text-white">
               <UsersRound className="h-6 w-6" />
             </div>
             <div>
               <h2 className="font-display text-xl font-black">Family group chat</h2>
-              <p className="mt-0.5 text-sm font-semibold text-white/60">
+              <p className="mt-0.5 text-sm font-semibold text-slate-600">
                 CareLoop pulls out action items without showing everything as a task.
               </p>
             </div>
           </div>
-          <div className="hidden items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-black sm:flex">
-            <Bot className="h-4 w-4 text-amber-300" />
+          <div className="hidden items-center gap-2 rounded-full border border-teal-200 bg-white px-3 py-1.5 text-xs font-black text-teal-800 sm:flex">
+            <Bot className="h-4 w-4 text-teal-600" />
             AI watching
           </div>
         </div>
@@ -171,7 +171,7 @@ export default function FamilyMessages({ user, apiFetch, onRefreshData }: Family
           </div>
         )}
 
-        <div className="max-h-[520px] space-y-4 overflow-y-auto bg-[#f7f3ee] p-5">
+        <div className="max-h-[520px] space-y-4 overflow-y-auto bg-[#fbf7ef] p-5">
           {messages.length ? messages.map((message) => {
             const mine = message.senderId === user.id;
             const careloop = message.source === 'careloop';
@@ -186,8 +186,8 @@ export default function FamilyMessages({ user, apiFetch, onRefreshData }: Family
                   mine
                     ? 'rounded-br-md bg-teal-600 text-white'
                     : careloop
-                      ? 'rounded-bl-md border border-teal-100 bg-teal-50 text-slate-900'
-                      : 'rounded-bl-md bg-white text-slate-900'
+                      ? 'rounded-bl-md border border-teal-100 bg-teal-50 text-teal-950'
+                      : 'rounded-bl-md bg-white text-teal-950'
                 }`}>
                   <div className="flex items-center gap-2">
                     <p className={`text-xs font-black ${mine ? 'text-white/75' : careloop ? 'text-teal-800' : 'text-purple-800'}`}>
@@ -198,7 +198,7 @@ export default function FamilyMessages({ user, apiFetch, onRefreshData }: Family
                   <p className="mt-1 text-base font-semibold leading-7">{message.message}</p>
                 </div>
                 {mine && (
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-black text-white">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-purple-700 text-xs font-black text-white">
                     {initialsFor(user.name)}
                   </div>
                 )}
@@ -226,7 +226,7 @@ export default function FamilyMessages({ user, apiFetch, onRefreshData }: Family
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             placeholder="Message the family..."
-            className="h-12 min-w-0 flex-1 rounded-2xl border border-slate-200 bg-slate-50 px-4 text-base font-semibold text-slate-900 outline-none focus:ring-2 focus:ring-teal-500"
+            className="h-12 min-w-0 flex-1 rounded-2xl border border-teal-100 bg-teal-50/30 px-4 text-base font-semibold text-teal-950 outline-none focus:ring-2 focus:ring-teal-500"
           />
           <button
             type="submit"
