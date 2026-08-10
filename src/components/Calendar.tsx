@@ -1,6 +1,6 @@
 import { useState, useEffect, FormEvent } from 'react';
 import { User, Appointment, AvailabilityBlock } from '../types';
-import { Calendar as CalendarIcon, Clock, UserCheck, PlusCircle, Trash2, CheckCircle2, Eye, EyeOff } from 'lucide-react';
+import { Calendar as CalendarIcon, Clock, UserCheck, PlusCircle, Trash2, CheckCircle2, Eye, EyeOff, ChevronLeft, ChevronRight } from 'lucide-react';
 
 interface CalendarProps {
   user: User;
@@ -22,6 +22,10 @@ export default function CalendarComponent({ user, appointments, apiFetch, onRefr
   const [blockStart, setBlockStart] = useState('');
   const [blockEnd, setBlockEnd] = useState('');
   const [blockNote, setBlockNote] = useState('');
+  const [currentMonth, setCurrentMonth] = useState(() => {
+    const today = new Date();
+    return new Date(today.getFullYear(), today.getMonth(), 1);
+  });
 
   useEffect(() => {
     const fetchFamily = async () => {
@@ -154,6 +158,31 @@ export default function CalendarComponent({ user, appointments, apiFetch, onRefr
     .filter((block) => visibleMemberIds.includes(block.userId))
     .sort((a, b) => `${a.date}T${a.startTime}`.localeCompare(`${b.date}T${b.startTime}`));
 
+  const monthLabel = currentMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  const firstDay = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1);
+  const lastDay = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 0);
+  const calendarStart = new Date(firstDay);
+  calendarStart.setDate(firstDay.getDate() - firstDay.getDay());
+  const monthCells = Array.from({ length: 42 }, (_, index) => {
+    const cellDate = new Date(calendarStart);
+    cellDate.setDate(calendarStart.getDate() + index);
+    return cellDate;
+  });
+  const dateKeyFor = (nextDate: Date) => {
+    const year = nextDate.getFullYear();
+    const month = String(nextDate.getMonth() + 1).padStart(2, '0');
+    const day = String(nextDate.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+  const appointmentsByDate = sortedAppointments.reduce<Record<string, Appointment[]>>((groups, appointment) => {
+    groups[appointment.date] = [...(groups[appointment.date] || []), appointment];
+    return groups;
+  }, {});
+  const todayKey = dateKeyFor(new Date());
+  const changeMonth = (offset: number) => {
+    setCurrentMonth((month) => new Date(month.getFullYear(), month.getMonth() + offset, 1));
+  };
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       
@@ -161,11 +190,11 @@ export default function CalendarComponent({ user, appointments, apiFetch, onRefr
       <div className="lg:col-span-2 space-y-6">
         <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm">
           <div className="pb-4 border-b border-slate-100">
-            <h2 className="font-display font-bold text-slate-900 text-lg flex items-center gap-2">
+            <h2 className="font-display font-black text-slate-900 text-2xl flex items-center gap-2">
               <CalendarIcon className="h-5 w-5 text-purple-700" />
               Shared Appointment Calendar
             </h2>
-            <p className="text-slate-500 text-xs mt-1">
+            <p className="text-slate-500 text-base font-semibold mt-1">
               Synchronized view of medical visits, clinical follow-ups, and family outings.
             </p>
           </div>
@@ -187,6 +216,83 @@ export default function CalendarComponent({ user, appointments, apiFetch, onRefr
                     {visible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
                     {member.name}
                   </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+            <div className="flex items-center justify-between gap-3 px-1 pb-3">
+              <button
+                type="button"
+                onClick={() => changeMonth(-1)}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:bg-slate-50"
+                aria-label="Previous month"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+              <div className="text-center">
+                <p className="font-display text-2xl font-black text-slate-950">{monthLabel}</p>
+                <p className="text-xs font-bold text-slate-500">{sortedAppointments.length} visible appointment{sortedAppointments.length === 1 ? '' : 's'}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => changeMonth(1)}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:bg-slate-50"
+                aria-label="Next month"
+              >
+                <ChevronRight className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-7 gap-1 border-t border-slate-100 pt-3 text-center text-[11px] font-black uppercase text-slate-400 sm:gap-2">
+              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
+                <span key={day} className="py-1">{day}</span>
+              ))}
+            </div>
+
+            <div className="mt-1 grid grid-cols-7 gap-1 sm:gap-2">
+              {monthCells.map((cellDate) => {
+                const key = dateKeyFor(cellDate);
+                const cellAppointments = appointmentsByDate[key] || [];
+                const inMonth = cellDate.getMonth() === currentMonth.getMonth();
+                const isToday = key === todayKey;
+
+                return (
+                  <div
+                    key={key}
+                    className={`min-h-24 rounded-xl border p-2 transition sm:min-h-32 ${
+                      inMonth ? 'border-slate-200 bg-slate-50' : 'border-slate-100 bg-slate-50/40 text-slate-300'
+                    } ${isToday ? 'ring-2 ring-teal-300' : ''}`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className={`text-sm font-black ${inMonth ? 'text-slate-800' : 'text-slate-300'}`}>
+                        {cellDate.getDate()}
+                      </span>
+                      {cellAppointments.length > 0 && (
+                        <span className="rounded-full bg-purple-100 px-1.5 py-0.5 text-[10px] font-black text-purple-800">
+                          {cellAppointments.length}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="mt-2 space-y-1">
+                      {cellAppointments.slice(0, 2).map((appointment) => (
+                        <button
+                          key={appointment.id}
+                          type="button"
+                          onClick={() => document.getElementById(`app-item-${appointment.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                          className="block w-full truncate rounded-lg bg-purple-700 px-2 py-1 text-left text-[11px] font-black text-white shadow-sm transition hover:bg-purple-800"
+                          title={`${appointment.time} ${appointment.doctorType}`}
+                        >
+                          {appointment.time} {appointment.doctorType}
+                        </button>
+                      ))}
+                      {cellAppointments.length > 2 && (
+                        <p className="text-[10px] font-black text-slate-500">+{cellAppointments.length - 2} more</p>
+                      )}
+                    </div>
+                  </div>
                 );
               })}
             </div>

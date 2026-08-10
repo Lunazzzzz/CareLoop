@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { FamilyMessage, PinnedInfo, User } from '../types';
 import { analyzeCheckInLocally } from '../services/localAi';
-import { MessageCircle, Pin, Send, Sparkles } from 'lucide-react';
+import { Bot, MessageCircle, Paperclip, Pin, Send, Sparkles, UsersRound } from 'lucide-react';
 
 interface FamilyMessagesProps {
   user: User;
@@ -98,78 +98,146 @@ export default function FamilyMessages({ user, apiFetch, onRefreshData }: Family
     }
   };
 
+  const formatMessageTime = (timestamp: string) => {
+    const parsed = new Date(timestamp);
+    if (Number.isNaN(parsed.getTime())) return '';
+    return parsed.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  };
+
+  const initialsFor = (name: string) => name
+    .split(' ')
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase() || '?';
+
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[0.8fr_1.2fr]">
-      <section className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
-        <h2 className="font-display text-lg font-bold text-slate-900 flex items-center gap-2">
-          <Pin className="h-5 w-5 text-purple-700" />
-          Pinned Family Info
-        </h2>
-        <p className="mt-1 text-xs font-semibold text-slate-500">
-          Important reminders, context, and AI-extracted follow-ups everyone can edit.
-        </p>
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[0.72fr_1.28fr]">
+      <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="rounded-2xl bg-amber-50 p-4">
+          <h2 className="font-display text-xl font-black text-slate-900 flex items-center gap-2">
+            <Pin className="h-5 w-5 text-amber-700" />
+            Pinned for everyone
+          </h2>
+          <p className="mt-2 text-sm font-semibold leading-6 text-slate-600">
+            Shared essentials the whole care circle can edit.
+          </p>
+        </div>
         <textarea
           value={pinnedDraft}
           onChange={(event) => setPinnedDraft(event.target.value)}
-          rows={10}
-          className="mt-4 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium leading-6 text-slate-900 outline-none focus:ring-2 focus:ring-purple-500"
+          rows={9}
+          className="mt-4 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-base font-semibold leading-7 text-slate-900 outline-none focus:ring-2 focus:ring-amber-400"
           placeholder="Example: Dad prefers calls after dinner. Bring insurance card to Tuesday appointment."
         />
         <button
           type="button"
           onClick={handleSavePinned}
-          className="mt-3 inline-flex h-10 items-center justify-center rounded-lg bg-slate-950 px-4 text-xs font-black text-white hover:bg-teal-800"
+          className="mt-3 inline-flex h-11 w-full items-center justify-center rounded-xl bg-slate-950 px-4 text-sm font-black text-white hover:bg-teal-800"
         >
           Save pinned info
         </button>
         {pinnedInfo.updatedByName && (
-          <p className="mt-2 text-[11px] font-bold text-slate-400">Last updated by {pinnedInfo.updatedByName}</p>
+          <p className="mt-2 text-xs font-bold text-slate-400">Last updated by {pinnedInfo.updatedByName}</p>
         )}
       </section>
 
-      <section className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
-        <h2 className="font-display text-lg font-bold text-slate-900 flex items-center gap-2">
-          <MessageCircle className="h-5 w-5 text-purple-700" />
-          Family Messages
-        </h2>
-        <p className="mt-1 text-xs font-semibold text-slate-500">
-          Chat with the care circle. CareLoop watches for practical needs and can organize tasks automatically.
-        </p>
+      <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex items-center justify-between border-b border-slate-100 bg-slate-950 px-5 py-4 text-white">
+          <div className="flex items-center gap-3">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-500">
+              <UsersRound className="h-6 w-6" />
+            </div>
+            <div>
+              <h2 className="font-display text-xl font-black">Family group chat</h2>
+              <p className="mt-0.5 text-sm font-semibold text-white/60">
+                CareLoop pulls out action items without showing everything as a task.
+              </p>
+            </div>
+          </div>
+          <div className="hidden items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-black sm:flex">
+            <Bot className="h-4 w-4 text-amber-300" />
+            AI watching
+          </div>
+        </div>
 
-        <div className="mt-4 max-h-[420px] space-y-3 overflow-y-auto rounded-xl border border-slate-100 bg-slate-50 p-4">
+        {pinnedInfo.text && (
+          <div className="border-b border-amber-100 bg-amber-50 px-5 py-3">
+            <p className="flex items-center gap-2 text-xs font-black uppercase text-amber-800">
+              <Pin className="h-4 w-4" />
+              Pinned reminder
+            </p>
+            <p className="mt-1 whitespace-pre-line text-sm font-bold leading-6 text-slate-800">{pinnedInfo.text}</p>
+          </div>
+        )}
+
+        <div className="max-h-[520px] space-y-4 overflow-y-auto bg-[#f7f3ee] p-5">
           {messages.length ? messages.map((message) => {
             const mine = message.senderId === user.id;
+            const careloop = message.source === 'careloop';
             return (
-              <div key={message.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
-                <div className={`max-w-[85%] rounded-xl px-4 py-3 ${mine ? 'bg-purple-700 text-white' : 'bg-white text-slate-800 border border-slate-100'}`}>
-                  <p className="text-[10px] font-black uppercase opacity-70">{message.senderName}</p>
-                  <p className="mt-1 text-sm font-semibold leading-6">{message.message}</p>
-                  <p className="mt-1 text-[10px] opacity-60">{new Date(message.timestamp).toLocaleString()}</p>
+              <div key={message.id} className={`flex items-end gap-2 ${mine ? 'justify-end' : 'justify-start'}`}>
+                {!mine && (
+                  <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-black text-white ${careloop ? 'bg-teal-600' : 'bg-purple-700'}`}>
+                    {careloop ? <Bot className="h-4 w-4" /> : initialsFor(message.senderName)}
+                  </div>
+                )}
+                <div className={`max-w-[82%] rounded-3xl px-4 py-3 shadow-sm ${
+                  mine
+                    ? 'rounded-br-md bg-teal-600 text-white'
+                    : careloop
+                      ? 'rounded-bl-md border border-teal-100 bg-teal-50 text-slate-900'
+                      : 'rounded-bl-md bg-white text-slate-900'
+                }`}>
+                  <div className="flex items-center gap-2">
+                    <p className={`text-xs font-black ${mine ? 'text-white/75' : careloop ? 'text-teal-800' : 'text-purple-800'}`}>
+                      {mine ? 'You' : message.senderName}
+                    </p>
+                    <p className={`text-[11px] font-bold ${mine ? 'text-white/55' : 'text-slate-400'}`}>{formatMessageTime(message.timestamp)}</p>
+                  </div>
+                  <p className="mt-1 text-base font-semibold leading-7">{message.message}</p>
                 </div>
+                {mine && (
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-black text-white">
+                    {initialsFor(user.name)}
+                  </div>
+                )}
               </div>
             );
           }) : (
-            <p className="py-10 text-center text-sm font-semibold text-slate-400">No family messages yet.</p>
+            <div className="py-16 text-center">
+              <MessageCircle className="mx-auto h-10 w-10 text-slate-300" />
+              <p className="mt-3 text-base font-black text-slate-500">No family messages yet.</p>
+              <p className="mt-1 text-sm font-semibold text-slate-400">Start with a quick update, request, or question.</p>
+            </div>
           )}
         </div>
 
-        <form onSubmit={handleSend} className="mt-4 flex flex-col gap-3 sm:flex-row">
+        <form onSubmit={handleSend} className="flex items-end gap-3 border-t border-slate-100 bg-white p-4">
+          <button
+            type="button"
+            className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-slate-200 text-slate-500 transition hover:bg-slate-50 sm:inline-flex"
+            aria-label="Attach a document"
+            title="Document upload lives in the AI organizer"
+          >
+            <Paperclip className="h-5 w-5" />
+          </button>
           <input
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             placeholder="Message the family..."
-            className="h-12 min-w-0 flex-1 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-900 outline-none focus:ring-2 focus:ring-purple-500"
+            className="h-12 min-w-0 flex-1 rounded-2xl border border-slate-200 bg-slate-50 px-4 text-base font-semibold text-slate-900 outline-none focus:ring-2 focus:ring-teal-500"
           />
           <button
             type="submit"
             disabled={loading}
-            className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-purple-700 px-5 text-sm font-black text-white hover:bg-purple-800 disabled:opacity-60"
+            className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-2xl bg-teal-600 px-5 text-sm font-black text-white hover:bg-teal-700 disabled:opacity-60"
           >
             {loading ? <Sparkles className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-            Send
+            <span className="hidden sm:inline">Send</span>
           </button>
         </form>
-        {status && <p className="mt-3 text-xs font-bold text-teal-800">{status}</p>}
+        {status && <p className="px-5 pb-4 text-sm font-bold text-teal-800">{status}</p>}
       </section>
     </div>
   );

@@ -351,7 +351,7 @@ export default function App() {
   ];
 
   return (
-    <div id="careloop-workspace" className="min-h-screen bg-slate-50 flex flex-col font-sans pb-20 md:pb-0">
+    <div id="careloop-workspace" className="min-h-screen bg-slate-50 flex flex-col font-sans text-[16px] pb-20 md:pb-0">
       
       {/* Top Header Navigation for Desktop */}
       <header className="bg-white border-b border-slate-100 shadow-sm sticky top-0 z-50">

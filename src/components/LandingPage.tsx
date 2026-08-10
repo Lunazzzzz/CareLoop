@@ -5,14 +5,19 @@ import { db } from '../firebase';
 import {
   Activity,
   ArrowRight,
+  Bell,
+  Bot,
   CalendarClock,
   CheckCircle,
+  ClipboardList,
   Cookie,
   Download,
   Facebook,
   Instagram,
   Mail,
+  MessageCircle,
   Monitor,
+  Pill,
   Newspaper,
   ShieldCheck,
   Sparkles,
@@ -33,6 +38,7 @@ interface LandingPageProps {
 export default function LandingPage({ onGetStarted }: LandingPageProps) {
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installMessage, setInstallMessage] = useState('');
+  const [previewTab, setPreviewTab] = useState<'elder' | 'family' | 'calendar' | 'messages'>('elder');
   const [showWaitlistPopup, setShowWaitlistPopup] = useState(false);
   const [popupEmail, setPopupEmail] = useState('');
   const [newsletterEmail, setNewsletterEmail] = useState('');
@@ -154,6 +160,105 @@ export default function LandingPage({ onGetStarted }: LandingPageProps) {
     },
   ];
 
+  const previewTabs = [
+    { id: 'elder' as const, label: 'Elder talk', icon: Bot },
+    { id: 'family' as const, label: 'Care hub', icon: ClipboardList },
+    { id: 'calendar' as const, label: 'Calendar', icon: CalendarClock },
+    { id: 'messages' as const, label: 'Messages', icon: MessageCircle },
+  ];
+
+  const previewContent = {
+    elder: (
+      <div className="grid gap-4">
+        <div className="rounded-2xl bg-[#fcf7f0] p-5">
+          <p className="text-sm font-black uppercase text-teal-800">Margaret's simple view</p>
+          <button type="button" className="mt-4 flex min-h-28 w-full items-center justify-center gap-3 rounded-2xl bg-teal-600 px-5 text-2xl font-black text-white shadow-lg shadow-teal-900/20 transition hover:bg-teal-700">
+            <Bot className="h-9 w-9" />
+            Talk to CareLoop
+          </button>
+          <div className="mt-4 rounded-2xl bg-white p-4 shadow-sm">
+            <p className="text-lg font-black text-slate-950">Hi Margaret, ready to check in?</p>
+            <p className="mt-2 text-base font-semibold leading-7 text-slate-600">CareLoop asks one gentle question at a time, then organizes the useful details for the family.</p>
+          </div>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {['Repeat question', 'Text instead', 'End talk'].map((label) => (
+            <button key={label} type="button" className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-black text-slate-800 transition hover:border-teal-400 hover:bg-teal-50">
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+    ),
+    family: (
+      <div className="grid gap-3">
+        {[
+          ['Pick up prescription', 'CareLoop assigned to Alua based on open calendar time.', 'Accepted'],
+          ['Call dentist about insurance', 'Needs a caregiver before Friday.', 'Requested'],
+          ['Evening medication reminder', 'CareLoop will check whether it was taken.', 'Today'],
+        ].map(([title, copy, status]) => (
+          <div key={title} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-lg font-black text-slate-950">{title}</p>
+                <p className="mt-1 text-sm font-semibold leading-6 text-slate-600">{copy}</p>
+              </div>
+              <span className="rounded-full bg-teal-100 px-3 py-1 text-xs font-black text-teal-800">{status}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+    ),
+    calendar: (
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="flex items-center justify-between">
+          <p className="text-xl font-black text-slate-950">August</p>
+          <span className="rounded-full bg-purple-100 px-3 py-1 text-xs font-black text-purple-800">3 appointments</span>
+        </div>
+        <div className="mt-4 grid grid-cols-7 gap-2 text-center text-xs font-black text-slate-500">
+          {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((day) => <span key={day}>{day}</span>)}
+        </div>
+        <div className="mt-2 grid grid-cols-7 gap-2">
+          {Array.from({ length: 35 }, (_, index) => {
+            const day = index - 2;
+            const hasEvent = [6, 14, 23].includes(day);
+            return (
+              <button key={index} type="button" className={`min-h-16 rounded-xl border p-1.5 text-left transition ${day > 0 ? 'border-slate-200 bg-slate-50 hover:border-teal-300' : 'border-transparent bg-transparent'} ${hasEvent ? 'bg-teal-50 ring-2 ring-teal-100' : ''}`}>
+                {day > 0 && <span className="text-sm font-black text-slate-800">{day}</span>}
+                {hasEvent && <span className="mt-1 block rounded bg-teal-600 px-1.5 py-1 text-[10px] font-black leading-tight text-white">Visit</span>}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    ),
+    messages: (
+      <div className="rounded-3xl bg-slate-950 p-4 text-white shadow-xl">
+        <div className="flex items-center justify-between border-b border-white/10 pb-3">
+          <div>
+            <p className="text-lg font-black">Family group chat</p>
+            <p className="text-xs font-bold text-white/60">CareLoop is listening for action items</p>
+          </div>
+          <Bell className="h-5 w-5 text-amber-300" />
+        </div>
+        <div className="mt-4 space-y-3">
+          <div className="max-w-[78%] rounded-2xl rounded-tl-md bg-white/10 p-3">
+            <p className="text-xs font-black text-teal-200">Alua</p>
+            <p className="mt-1 text-sm font-semibold">I can drive Tuesday morning.</p>
+          </div>
+          <div className="ml-auto max-w-[78%] rounded-2xl rounded-tr-md bg-teal-500 p-3">
+            <p className="text-xs font-black text-white/80">You</p>
+            <p className="mt-1 text-sm font-semibold">Great, I uploaded the dentist note.</p>
+          </div>
+          <div className="rounded-2xl bg-amber-100 p-3 text-slate-950">
+            <p className="flex items-center gap-2 text-xs font-black"><Sparkles className="h-4 w-4" /> CareLoop pinned</p>
+            <p className="mt-1 text-sm font-bold">Tuesday dentist visit needs insurance card and a driver.</p>
+          </div>
+        </div>
+      </div>
+    ),
+  };
+
   const tiers = [
     {
       name: 'Free',
@@ -172,7 +277,7 @@ export default function LandingPage({ onGetStarted }: LandingPageProps) {
   ];
 
   return (
-    <div className="min-h-screen bg-[#f8faf7] text-slate-950 font-sans">
+    <div className="min-h-screen bg-[#f8faf7] text-[17px] text-slate-950 font-sans">
       <header className="absolute inset-x-0 top-0 z-20">
         <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <a href="/" className="flex items-center gap-2" aria-label="CareLoop landing page">
@@ -191,24 +296,29 @@ export default function LandingPage({ onGetStarted }: LandingPageProps) {
       </header>
 
       <main>
-        <section className="relative min-h-[92vh] overflow-hidden bg-[#f8faf7]">
+        <section className="relative min-h-[92vh] overflow-hidden bg-[#fffaf4]">
+          <div className="absolute inset-x-0 top-20 mx-auto hidden max-w-6xl grid-cols-3 gap-4 px-8 opacity-80 lg:grid" aria-hidden="true">
+            <div className="h-28 rounded-full bg-teal-100" />
+            <div className="h-28 rounded-full bg-amber-100" />
+            <div className="h-28 rounded-full bg-purple-100" />
+          </div>
           <div className="relative z-10 mx-auto grid min-h-[92vh] max-w-7xl items-center gap-10 px-4 pb-16 pt-28 sm:px-6 lg:grid-cols-[0.95fr_1.05fr] lg:px-8">
             <div className="max-w-2xl">
-              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-teal-200 bg-white px-3 py-1.5 text-xs font-bold uppercase tracking-normal text-teal-800 shadow-sm">
+              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-teal-200 bg-white px-4 py-2 text-sm font-bold uppercase tracking-normal text-teal-800 shadow-sm">
                 <ShieldCheck className="h-4 w-4 text-teal-700" />
-                Private family care coordination
+                Care for one parent, coordinated by the whole family
               </div>
               <h1 className="font-display text-5xl font-black leading-[1.02] tracking-normal text-slate-950 sm:text-6xl lg:text-7xl">
-                CareLoop
+                Less family chaos. More care actually done.
               </h1>
-              <p className="mt-6 max-w-xl text-lg font-medium leading-8 text-slate-700 sm:text-xl">
-                A shared workspace for families caring for an aging parent, with tasks, appointments, reminders, notes, and care updates in one place.
+              <p className="mt-6 max-w-xl text-xl font-semibold leading-9 text-slate-700 sm:text-2xl">
+                CareLoop helps an older adult talk naturally, then turns the important parts into tasks, reminders, appointments, and family updates.
               </p>
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
                 <button
                   type="button"
                   onClick={handleDownloadApp}
-                  className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-teal-600 px-6 text-sm font-black text-white shadow-xl shadow-teal-900/20 transition hover:bg-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-300"
+                  className="inline-flex h-14 items-center justify-center gap-2 rounded-xl bg-teal-600 px-7 text-base font-black text-white shadow-xl shadow-teal-900/20 transition hover:bg-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-300"
                 >
                   Download app
                   <Download className="h-4 w-4" />
@@ -216,7 +326,7 @@ export default function LandingPage({ onGetStarted }: LandingPageProps) {
                 <button
                   type="button"
                   onClick={onGetStarted}
-                  className="inline-flex h-12 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-6 text-sm font-black text-slate-950 shadow-sm transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-teal-300"
+                  className="inline-flex h-14 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-7 text-base font-black text-slate-950 shadow-sm transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-teal-300"
                 >
                   Use web app
                   <Monitor className="h-4 w-4" />
@@ -230,7 +340,7 @@ export default function LandingPage({ onGetStarted }: LandingPageProps) {
             </div>
 
             <div className="relative">
-              <div className="mx-auto max-w-md rounded-[32px] border border-slate-200 bg-white p-4 shadow-2xl shadow-slate-900/12">
+              <div className="mx-auto max-w-xl rotate-1 rounded-[32px] border border-slate-200 bg-white p-4 shadow-2xl shadow-slate-900/12">
                 <div className="rounded-[24px] border border-slate-100 bg-[#fbf4ef] p-5">
                   <div className="flex items-center justify-between">
                     <BrandLogo className="h-14 w-14" showWordmark={false} />
@@ -271,12 +381,49 @@ export default function LandingPage({ onGetStarted }: LandingPageProps) {
           </div>
         </section>
 
+        <section className="bg-white py-16 sm:py-20">
+          <div className="mx-auto grid max-w-7xl gap-8 px-4 sm:px-6 lg:grid-cols-[0.8fr_1.2fr] lg:px-8 lg:items-start">
+            <div>
+              <p className="text-base font-black uppercase tracking-normal text-teal-700">Try the product story</p>
+              <h2 className="mt-3 font-display text-4xl font-black tracking-normal text-slate-950 sm:text-5xl">
+                A tiny interactive tour of the real CareLoop flow.
+              </h2>
+              <p className="mt-4 text-lg font-semibold leading-8 text-slate-600">
+                Click through the parts families actually use: the elder check-in, care hub, shared calendar, and group chat.
+              </p>
+              <div className="mt-6 grid gap-2 sm:grid-cols-2">
+                {previewTabs.map((tab) => {
+                  const Icon = tab.icon;
+                  const active = previewTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setPreviewTab(tab.id)}
+                      className={`flex min-h-14 items-center gap-3 rounded-xl border px-4 text-left text-base font-black transition ${
+                        active ? 'border-teal-500 bg-teal-50 text-teal-950' : 'border-slate-200 bg-white text-slate-700 hover:border-teal-300'
+                      }`}
+                    >
+                      <Icon className="h-5 w-5" />
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="rounded-[28px] border border-slate-200 bg-[#f8faf7] p-4 shadow-xl shadow-slate-900/8">
+              {previewContent[previewTab]}
+            </div>
+          </div>
+        </section>
+
         <section id="how-it-works" className="bg-white py-16 sm:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="grid gap-8 lg:grid-cols-[0.9fr_1.1fr] lg:items-start">
               <div>
-                <p className="text-sm font-black uppercase tracking-normal text-teal-700">Built for real family logistics</p>
-                <h2 className="mt-3 font-display text-3xl font-black tracking-normal text-slate-950 sm:text-4xl">
+                <p className="text-base font-black uppercase tracking-normal text-teal-700">Built for real family logistics</p>
+                <h2 className="mt-3 font-display text-4xl font-black tracking-normal text-slate-950 sm:text-5xl">
                   Less chasing updates. More confidence that care is covered.
                 </h2>
               </div>
@@ -287,8 +434,8 @@ export default function LandingPage({ onGetStarted }: LandingPageProps) {
                   return (
                     <article key={item.title} className="rounded-lg border border-slate-200 bg-slate-50 p-5">
                       <Icon className="h-6 w-6 text-teal-700" />
-                      <h3 className="mt-4 text-base font-black text-slate-950">{item.title}</h3>
-                      <p className="mt-2 text-sm leading-6 text-slate-600">{item.copy}</p>
+                      <h3 className="mt-4 text-xl font-black text-slate-950">{item.title}</h3>
+                      <p className="mt-2 text-base font-semibold leading-7 text-slate-600">{item.copy}</p>
                     </article>
                   );
                 })}
@@ -300,8 +447,8 @@ export default function LandingPage({ onGetStarted }: LandingPageProps) {
         <section className="bg-[#f8faf7] py-16 sm:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="max-w-2xl">
-              <p className="text-sm font-black uppercase tracking-normal text-teal-700">Plans</p>
-              <h2 className="mt-3 font-display text-3xl font-black tracking-normal text-slate-950 sm:text-4xl">
+              <p className="text-base font-black uppercase tracking-normal text-teal-700">Plans</p>
+              <h2 className="mt-3 font-display text-4xl font-black tracking-normal text-slate-950 sm:text-5xl">
                 Start free. Upgrade when your family needs more support.
               </h2>
             </div>
@@ -311,15 +458,15 @@ export default function LandingPage({ onGetStarted }: LandingPageProps) {
                 <article key={tier.name} className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div>
-                      <h3 className="font-display text-2xl font-black tracking-normal text-slate-950">{tier.name}</h3>
-                      <p className="mt-2 text-sm font-medium leading-6 text-slate-600">{tier.description}</p>
+                      <h3 className="font-display text-3xl font-black tracking-normal text-slate-950">{tier.name}</h3>
+                      <p className="mt-2 text-base font-semibold leading-7 text-slate-600">{tier.description}</p>
                     </div>
                     <span className="rounded-lg bg-slate-950 px-3 py-2 text-sm font-black text-white">{tier.price}</span>
                   </div>
 
                   <ul className="mt-6 grid gap-3">
                     {tier.features.map((feature) => (
-                      <li key={feature} className="flex items-center gap-2 text-sm font-bold text-slate-700">
+                      <li key={feature} className="flex items-center gap-2 text-base font-bold text-slate-700">
                         <span className="h-2 w-2 rounded-full bg-teal-500" />
                         {feature}
                       </li>
