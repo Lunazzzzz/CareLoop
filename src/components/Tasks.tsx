@@ -1,7 +1,7 @@
 import { useState, useEffect, FormEvent } from 'react';
 import { BillingStatus, User, Task } from '../types';
 import { ClipboardList, UserCheck, Calendar, CheckSquare, Square, Trash2, PlusCircle, Check, Pencil, X, Crown } from 'lucide-react';
-import { openPremiumCheckout } from '../services/billing';
+import { getMonthlyPremiumPriceLabel, openPremiumCheckout } from '../services/billing';
 
 interface TasksProps {
   user: User;
@@ -12,6 +12,7 @@ interface TasksProps {
 }
 
 export default function Tasks({ user, tasks, billingStatus, apiFetch, onRefreshData }: TasksProps) {
+  const monthlyPremiumPrice = getMonthlyPremiumPriceLabel();
   const [familyMembers, setFamilyMembers] = useState<User[]>([]);
   const [newTaskName, setNewTaskName] = useState('');
   const [assignedToId, setAssignedToId] = useState('auto');
@@ -374,7 +375,7 @@ export default function Tasks({ user, tasks, billingStatus, apiFetch, onRefreshD
                     className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-slate-950 px-3 py-1.5 text-[10px] font-black text-white hover:bg-teal-800"
                   >
                     <Crown className="h-3.5 w-3.5" />
-                    Upgrade
+                    Upgrade - {monthlyPremiumPrice}
                   </button>
                 )}
               </div>

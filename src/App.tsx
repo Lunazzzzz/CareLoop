@@ -258,7 +258,7 @@ export default function App() {
 
   if (appLoading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+      <div className="careloop-safe-screen bg-slate-50 flex items-center justify-center">
         <div className="flex flex-col items-center gap-2">
           <RefreshCw className="h-8 w-8 text-purple-700 animate-spin" />
           <p className="text-sm text-slate-500 font-semibold">Booting CareLoop Workspace...</p>
@@ -351,10 +351,10 @@ export default function App() {
   ];
 
   return (
-    <div id="careloop-workspace" className="min-h-screen bg-slate-50 flex flex-col font-sans text-[16px] pb-20 md:pb-0">
+    <div id="careloop-workspace" className="careloop-safe-screen bg-slate-50 flex flex-col font-sans text-[16px] pb-20 md:pb-0">
       
       {/* Top Header Navigation for Desktop */}
-      <header className="bg-white border-b border-slate-100 shadow-sm sticky top-0 z-50">
+      <header className="bg-white border-b border-slate-100 shadow-sm sticky top-[env(safe-area-inset-top,0px)] z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center h-16">
             
@@ -432,7 +432,7 @@ export default function App() {
       </main>
 
       {/* Mobile Responsive Bottom Sticky Navigation Bar */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200/80 px-2 py-1 flex justify-around items-center z-50 shadow-2xl backdrop-blur-md">
+      <nav className="careloop-safe-bottom-fixed md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200/80 px-2 py-1 flex justify-around items-center z-50 shadow-2xl backdrop-blur-md">
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;

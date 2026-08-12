@@ -5,6 +5,7 @@ import { auth } from '../firebase';
 import { createElderProfile, createFamilyForUser, createUserProfile, getUserProfile, joinFamilyByCode } from '../services/firestoreApi';
 import BrandLogo from './BrandLogo';
 import { ArrowLeft, ArrowRight, Group, Heart, UserCheck } from 'lucide-react';
+import { LanguageSwitcher } from '../i18n';
 
 interface AuthProps {
   onAuthSuccess: (user: User) => void;
@@ -130,18 +131,21 @@ export default function Auth({ onAuthSuccess, initialUser = null, onBack }: Auth
 
   if (tempUser && setupStep === 'elderProfile') {
     return (
-      <div id="elder-profile-setup" className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
+      <div id="elder-profile-setup" className="careloop-safe-screen bg-slate-50 flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
         <div className="max-w-md w-full mx-auto space-y-8 bg-white p-8 rounded-2xl shadow-xl border border-slate-100">
-          {onBack && (
-            <button
-              type="button"
-              onClick={onBack}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-slate-900 transition cursor-pointer"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Back
-            </button>
-          )}
+          <div className="flex items-center justify-between gap-3">
+            {onBack ? (
+              <button
+                type="button"
+                onClick={onBack}
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-slate-900 transition cursor-pointer"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Back
+              </button>
+            ) : <span />}
+            <LanguageSwitcher compact />
+          </div>
           <div className="text-center">
             <BrandLogo className="mx-auto h-16 w-16" showWordmark={false} />
             <h2 className="mt-4 text-3xl font-display font-bold text-slate-900">Older-adult profile</h2>
@@ -223,18 +227,21 @@ export default function Auth({ onAuthSuccess, initialUser = null, onBack }: Auth
 
   if (tempUser) {
     return (
-      <div id="auth-container" className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
+      <div id="auth-container" className="careloop-safe-screen bg-slate-50 flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
         <div className="max-w-md w-full mx-auto space-y-8 bg-white p-8 rounded-2xl shadow-xl border border-slate-100">
-          {onBack && (
-            <button
-              type="button"
-              onClick={onBack}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-slate-900 transition cursor-pointer"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Back
-            </button>
-          )}
+          <div className="flex items-center justify-between gap-3">
+            {onBack ? (
+              <button
+                type="button"
+                onClick={onBack}
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-slate-900 transition cursor-pointer"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Back
+              </button>
+            ) : <span />}
+            <LanguageSwitcher compact />
+          </div>
           <div className="text-center">
             <div className="mx-auto h-12 w-12 rounded-xl bg-purple-100 flex items-center justify-center text-purple-700">
               <Group className="h-6 w-6" />
@@ -316,18 +323,21 @@ export default function Auth({ onAuthSuccess, initialUser = null, onBack }: Auth
   }
 
   return (
-    <div id="auth-main" className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
+    <div id="auth-main" className="careloop-safe-screen bg-slate-50 flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-md w-full mx-auto space-y-8 bg-white p-8 rounded-2xl shadow-xl border border-slate-100">
-        {onBack && (
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-slate-900 transition cursor-pointer"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Back
-          </button>
-        )}
+        <div className="flex items-center justify-between gap-3">
+          {onBack ? (
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-slate-900 transition cursor-pointer"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back
+            </button>
+          ) : <span />}
+          <LanguageSwitcher compact />
+        </div>
         <div className="text-center">
           <BrandLogo className="mx-auto h-20 w-20" showWordmark={false} />
           <h2 className="mt-6 text-4xl font-display font-extrabold text-slate-900 tracking-normal">CareLoop</h2>

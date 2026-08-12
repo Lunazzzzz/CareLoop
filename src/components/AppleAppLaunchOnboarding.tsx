@@ -35,7 +35,7 @@ export default function AppleAppLaunchOnboarding({ onComplete }: AppleAppLaunchO
   };
 
   return (
-    <div className="min-h-screen bg-[#f8faf7] px-4 py-6 text-slate-950">
+    <div className="careloop-safe-screen bg-[#f8faf7] px-4 py-6 text-slate-950">
       <div className="mx-auto flex min-h-[calc(100vh-3rem)] max-w-3xl flex-col justify-center">
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl shadow-slate-900/10 sm:p-8">
           <div className="flex items-center gap-3">

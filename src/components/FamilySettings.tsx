@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { BillingStatus, User, Family } from '../types';
 import { Group, LogOut, Clipboard, Check, UserPlus, Crown, ExternalLink, ShieldCheck, Trash2, UserMinus } from 'lucide-react';
-import { createBillingPortalSession, getBillingPortalLink, isCareLoopAdmin, openPremiumCheckout } from '../services/billing';
+import { createBillingPortalSession, getBillingPortalLink, getMonthlyPremiumPriceLabel, isCareLoopAdmin, openPremiumCheckout } from '../services/billing';
 import NotificationSettings from './NotificationSettings';
 import { deleteMyCareLoopAccount, removeCareLoopFamilyMember, setCareLoopComplimentaryPremium } from '../services/account';
+import { LanguageSwitcher } from '../i18n';
 
 interface FamilySettingsProps {
   user: User;
@@ -14,6 +15,7 @@ interface FamilySettingsProps {
 }
 
 export default function FamilySettings({ user, family, billingStatus, onLogout, apiFetch }: FamilySettingsProps) {
+  const monthlyPremiumPrice = getMonthlyPremiumPriceLabel();
   const [copied, setCopied] = useState(false);
   const [familyMembers, setFamilyMembers] = useState<User[]>([]);
   const [billingLoading, setBillingLoading] = useState(false);
@@ -243,7 +245,7 @@ export default function FamilySettings({ user, family, billingStatus, onLogout, 
                   onClick={() => openPremiumCheckout('monthly', { familyId: user.familyId, email: user.email })}
                   className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-slate-950 px-4 text-xs font-black text-white hover:bg-teal-800"
                 >
-                  Upgrade to Premium
+                  Upgrade - {monthlyPremiumPrice}
                   <ExternalLink className="h-4 w-4" />
                 </button>
               )}
@@ -268,6 +270,16 @@ export default function FamilySettings({ user, family, billingStatus, onLogout, 
         </div>
 
         <NotificationSettings user={user} />
+
+        <div className="rounded-2xl border border-purple-100 bg-gradient-to-r from-purple-50 via-white to-teal-50 p-5">
+          <h3 className="font-display text-base font-black text-purple-950">App language</h3>
+          <p className="mt-1 text-xs font-semibold leading-5 text-slate-600">
+            Choose the language CareLoop uses across the landing page, login, and web app.
+          </p>
+          <div className="mt-4">
+            <LanguageSwitcher />
+          </div>
+        </div>
 
         {isCareLoopAdmin(user) && (
           <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-5">

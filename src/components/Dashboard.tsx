@@ -5,7 +5,8 @@ import Tasks from './Tasks';
 import CalendarComponent from './Calendar';
 import Medications from './Medications';
 import FamilyNotesBoard from './FamilyNotesBoard';
-import { openPremiumCheckout } from '../services/billing';
+import { getMonthlyPremiumPriceLabel, openPremiumCheckout } from '../services/billing';
+import { useI18n } from '../i18n';
 
 interface DashboardProps {
   user: User;
@@ -34,6 +35,7 @@ export default function Dashboard({
   apiFetch,
   onRefreshData,
 }: DashboardProps) {
+  const { t } = useI18n();
   const [generating, setGenerating] = useState(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [subTab, setSubTab] = useState<'overview' | 'tasks' | 'calendar' | 'medications'>('overview');
@@ -60,8 +62,9 @@ export default function Dashboard({
 
   const isElder = user.role === 'elder';
   const isObserver = user.role === 'observer';
-  const taskLimitText = billingStatus.limits.tasks === null ? 'Unlimited tasks' : `${billingStatus.usage.tasks}/${billingStatus.limits.tasks} tasks`;
-  const aiLimitText = billingStatus.limits.aiUpdatesPerDay === null ? 'Unlimited AI updates' : `${billingStatus.usage.aiUpdatesToday}/${billingStatus.limits.aiUpdatesPerDay} AI updates today`;
+  const taskLimitText = billingStatus.limits.tasks === null ? t('Unlimited tasks') : `${billingStatus.usage.tasks}/${billingStatus.limits.tasks} ${t('tasks')}`;
+  const aiLimitText = billingStatus.limits.aiUpdatesPerDay === null ? t('Unlimited AI updates') : `${billingStatus.usage.aiUpdatesToday}/${billingStatus.limits.aiUpdatesPerDay} ${t('AI updates today')}`;
+  const monthlyPremiumPrice = getMonthlyPremiumPriceLabel();
 
   return (
     <div className="space-y-6">
@@ -107,7 +110,7 @@ export default function Dashboard({
           </div>
           <div>
             <p className="text-sm font-black text-slate-950">
-              {family.name} is on CareLoop {billingStatus.isPremium ? 'Premium' : 'Free'}
+              {family.name} {t('is on CareLoop')} {billingStatus.isPremium ? t('Premium') : t('Free plan')}
             </p>
             <p className="mt-1 text-xs font-semibold text-slate-500">
               {taskLimitText} · {aiLimitText}
@@ -120,7 +123,7 @@ export default function Dashboard({
             onClick={() => openPremiumCheckout('monthly', { familyId: user.familyId, email: user.email })}
             className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-slate-950 px-4 text-xs font-black text-white transition hover:bg-teal-800 focus:outline-none focus:ring-2 focus:ring-teal-300"
           >
-            Upgrade to Premium
+            Upgrade - {monthlyPremiumPrice}
             <Crown className="h-4 w-4" />
           </button>
         )}

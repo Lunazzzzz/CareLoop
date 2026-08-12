@@ -3,7 +3,7 @@ import { applePrivacyPolicyHtml } from '../content/applePrivacyPolicyHtml';
 
 export default function PrivacyPolicy() {
   return (
-    <main className="min-h-screen bg-[#f8faf7] px-4 py-8 text-slate-950 sm:px-6 lg:px-8">
+    <main className="careloop-safe-screen bg-[#f8faf7] px-4 py-8 text-slate-950 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-5xl">
         <a href="/" className="inline-flex items-center gap-2" aria-label="CareLoop landing page">
           <BrandLogo className="h-12 w-12" wordmarkClassName="font-display text-2xl font-black tracking-normal text-slate-950" />

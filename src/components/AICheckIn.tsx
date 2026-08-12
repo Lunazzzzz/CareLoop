@@ -2,7 +2,7 @@ import { useState, useRef, FormEvent } from 'react';
 import { BillingStatus, User, AIUpdateSuggestion } from '../types';
 import { analyzeCheckInLocally } from '../services/localAi';
 import { Sparkles, Mic, MicOff, Send, CheckCircle, AlertTriangle, Plus, ClipboardList, RefreshCw, Crown } from 'lucide-react';
-import { openPremiumCheckout } from '../services/billing';
+import { getMonthlyPremiumPriceLabel, openPremiumCheckout } from '../services/billing';
 
 interface AICheckInProps {
   user: User;
@@ -12,6 +12,7 @@ interface AICheckInProps {
 }
 
 export default function AICheckIn({ user, billingStatus, apiFetch, onRefreshData }: AICheckInProps) {
+  const monthlyPremiumPrice = getMonthlyPremiumPriceLabel();
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +54,7 @@ export default function AICheckIn({ user, billingStatus, apiFetch, onRefreshData
     e.preventDefault();
     if (!message.trim()) return;
     if (aiLimitReached) {
-      setError(`Free families can use ${billingStatus.limits.aiUpdatesPerDay} CareLoop Companion updates per day. Upgrade to Premium for unlimited AI support.`);
+      setError(`Free families can use ${billingStatus.limits.aiUpdatesPerDay} CareLoop Companion updates per day. Upgrade for ${monthlyPremiumPrice} to unlock unlimited AI support.`);
       return;
     }
 
@@ -70,7 +71,7 @@ export default function AICheckIn({ user, billingStatus, apiFetch, onRefreshData
         ? Number.POSITIVE_INFINITY
         : Math.max(billingStatus.limits.tasks - billingStatus.usage.tasks, 0);
       if (!billingStatus.isPremium && data.suggestedTasks.length > remainingTaskSlots) {
-        throw new Error(`This check-in would create ${data.suggestedTasks.length} tasks, but the Free plan only has ${remainingTaskSlots} task slot${remainingTaskSlots === 1 ? '' : 's'} left. Upgrade to Premium for unlimited automatic task creation.`);
+        throw new Error(`This check-in would create ${data.suggestedTasks.length} tasks, but the Free plan only has ${remainingTaskSlots} task slot${remainingTaskSlots === 1 ? '' : 's'} left. Upgrade for ${monthlyPremiumPrice} to unlock unlimited automatic task creation.`);
       }
       const assignedToId = 'auto';
       let assignedName = 'the best available caregiver';
@@ -147,7 +148,7 @@ export default function AICheckIn({ user, billingStatus, apiFetch, onRefreshData
           <div>
             <p className="text-sm font-black text-slate-950">Free CareLoop Companion usage</p>
             <p className="mt-1 text-xs font-semibold text-slate-500">
-              {billingStatus.usage.aiUpdatesToday}/{billingStatus.limits.aiUpdatesPerDay} AI updates used today. Premium removes this daily cap.
+              {billingStatus.usage.aiUpdatesToday}/{billingStatus.limits.aiUpdatesPerDay} AI updates used today. Premium removes this daily cap from {monthlyPremiumPrice}.
             </p>
           </div>
           {aiLimitReached && (
@@ -156,7 +157,7 @@ export default function AICheckIn({ user, billingStatus, apiFetch, onRefreshData
               onClick={() => openPremiumCheckout('monthly', { familyId: user.familyId, email: user.email })}
               className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-slate-950 px-4 text-xs font-black text-white hover:bg-teal-800"
             >
-              Upgrade to Premium
+              Upgrade - {monthlyPremiumPrice}
               <Crown className="h-4 w-4" />
             </button>
           )}

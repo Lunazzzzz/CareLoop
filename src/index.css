@@ -7,6 +7,40 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
+html {
+  background: #f8faf7;
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: #f8faf7;
+}
+
+#root {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.careloop-safe-screen {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.careloop-safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.careloop-safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.careloop-safe-bottom-fixed {
+  padding-bottom: max(0.25rem, env(safe-area-inset-bottom, 0px));
+}
+
 /* Custom scrollbars */
 ::-webkit-scrollbar {
   width: 6px;

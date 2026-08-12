@@ -1,6 +1,7 @@
 import { useState, useEffect, FormEvent } from 'react';
 import { User, Appointment, AvailabilityBlock } from '../types';
 import { Calendar as CalendarIcon, Clock, UserCheck, PlusCircle, Trash2, CheckCircle2, Eye, EyeOff, ChevronLeft, ChevronRight } from 'lucide-react';
+import { languageLocales, useI18n } from '../i18n';
 
 interface CalendarProps {
   user: User;
@@ -10,6 +11,7 @@ interface CalendarProps {
 }
 
 export default function CalendarComponent({ user, appointments, apiFetch, onRefreshData }: CalendarProps) {
+  const { language, t } = useI18n();
   const [familyMembers, setFamilyMembers] = useState<User[]>([]);
   const [doctorType, setDoctorType] = useState('');
   const [date, setDate] = useState('');
@@ -158,7 +160,8 @@ export default function CalendarComponent({ user, appointments, apiFetch, onRefr
     .filter((block) => visibleMemberIds.includes(block.userId))
     .sort((a, b) => `${a.date}T${a.startTime}`.localeCompare(`${b.date}T${b.startTime}`));
 
-  const monthLabel = currentMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  const locale = languageLocales[language];
+  const monthLabel = currentMonth.toLocaleDateString(locale, { month: 'long', year: 'numeric' });
   const firstDay = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1);
   const lastDay = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 0);
   const calendarStart = new Date(firstDay);
@@ -233,7 +236,9 @@ export default function CalendarComponent({ user, appointments, apiFetch, onRefr
               </button>
               <div className="text-center">
                 <p className="font-display text-2xl font-black text-slate-950">{monthLabel}</p>
-                <p className="text-xs font-bold text-slate-500">{sortedAppointments.length} visible appointment{sortedAppointments.length === 1 ? '' : 's'}</p>
+                <p className="text-xs font-bold text-slate-500">
+                  {sortedAppointments.length} {t(sortedAppointments.length === 1 ? 'visible appointment' : 'visible appointments')}
+                </p>
               </div>
               <button
                 type="button"
@@ -319,7 +324,7 @@ export default function CalendarComponent({ user, appointments, apiFetch, onRefr
                       {/* Modern Date Badge */}
                       <div className="h-14 w-14 rounded-xl bg-purple-100 flex flex-col items-center justify-center text-purple-900 shrink-0 select-none shadow-sm">
                         <span className="text-[10px] font-bold uppercase tracking-wider">
-                          {appDate.toLocaleDateString(undefined, { month: 'short' })}
+                          {appDate.toLocaleDateString(locale, { month: 'short' })}
                         </span>
                         <span className="text-lg font-extrabold -mt-1">
                           {appDate.getDate()}
@@ -334,7 +339,7 @@ export default function CalendarComponent({ user, appointments, apiFetch, onRefr
                             {app.time}
                           </span>
                           <span>
-                            {appDate.toLocaleDateString(undefined, { weekday: 'long' })}
+                            {appDate.toLocaleDateString(locale, { weekday: 'long' })}
                           </span>
                           <span className="flex items-center gap-1 font-medium bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full text-[10px]">
                             <UserCheck className="h-3 w-3 text-purple-700" />

@@ -24,7 +24,15 @@ import {
   UsersRound,
   X,
 } from 'lucide-react';
-import { openPremiumCheckout, premiumPriceOptions } from '../services/billing';
+import {
+  detectPremiumPricingRegion,
+  getPremiumPriceOptions,
+  hasSeenPricingLocationPrompt,
+  openPremiumCheckout,
+  requestPremiumPricingRegionFromLocation,
+  type PremiumPricingRegion,
+} from '../services/billing';
+import { LanguageSwitcher } from '../i18n';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -44,11 +52,14 @@ export default function LandingPage({ onGetStarted }: LandingPageProps) {
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [signupStatus, setSignupStatus] = useState('');
   const [cookieChoice, setCookieChoice] = useState(() => localStorage.getItem('careloop_cookie_choice') || '');
+  const [pricingRegion, setPricingRegion] = useState<PremiumPricingRegion>(() => detectPremiumPricingRegion());
+  const regionalPremiumPrices = getPremiumPriceOptions(pricingRegion);
   const googlePlayUrl = import.meta.env.VITE_GOOGLE_PLAY_URL || '';
   const appStoreUrl = import.meta.env.VITE_APP_STORE_URL || '';
   const contactEmail = import.meta.env.VITE_CARELOOP_CONTACT_EMAIL || 'luna.xinyu.zhang@gmail.com';
-  const instagramUrl = import.meta.env.VITE_CARELOOP_INSTAGRAM_URL || '';
-  const facebookUrl = import.meta.env.VITE_CARELOOP_FACEBOOK_URL || '';
+  const instagramUrl = import.meta.env.VITE_CARELOOP_INSTAGRAM_URL || 'https://www.instagram.com/careloop.app_/';
+  const facebookUrl = import.meta.env.VITE_CARELOOP_FACEBOOK_URL || 'https://www.facebook.com/profile.php?id=61591976617367';
+  const waitlistUrl = import.meta.env.VITE_CARELOOP_WAITLIST_URL || 'https://tally.so/r/ODZpOA';
 
   useEffect(() => {
     const handleBeforeInstallPrompt = (event: Event) => {
@@ -63,6 +74,15 @@ export default function LandingPage({ onGetStarted }: LandingPageProps) {
   useEffect(() => {
     if (localStorage.getItem('careloop_waitlist_prompt_seen') === 'true') return;
     const timer = window.setTimeout(() => setShowWaitlistPopup(true), 900);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (hasSeenPricingLocationPrompt()) return;
+    const timer = window.setTimeout(async () => {
+      const region = await requestPremiumPricingRegionFromLocation();
+      setPricingRegion(region);
+    }, 1600);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -93,6 +113,11 @@ export default function LandingPage({ onGetStarted }: LandingPageProps) {
 
   const handlePopupSignup = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (waitlistUrl) {
+      window.open(waitlistUrl, '_blank', 'noopener,noreferrer');
+      closeWaitlistPopup();
+      return;
+    }
     try {
       await saveSignup(popupEmail, 'waitlist', 'landing-popup');
       setPopupEmail('');
@@ -104,6 +129,10 @@ export default function LandingPage({ onGetStarted }: LandingPageProps) {
 
   const handleNewsletterSignup = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (waitlistUrl) {
+      window.open(waitlistUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
     try {
       await saveSignup(newsletterEmail, 'newsletter', 'landing-newsletter');
       setNewsletterEmail('');
@@ -303,21 +332,24 @@ export default function LandingPage({ onGetStarted }: LandingPageProps) {
   ];
 
   return (
-    <div className="min-h-screen bg-[#f8faf7] text-[17px] text-slate-950 font-sans">
-      <header className="absolute inset-x-0 top-0 z-20">
+    <div className="careloop-safe-screen bg-[#f8faf7] text-[17px] text-slate-950 font-sans">
+      <header className="absolute inset-x-0 top-[env(safe-area-inset-top,0px)] z-20">
         <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <a href="/" className="flex items-center gap-2" aria-label="CareLoop landing page">
             <BrandLogo className="h-12 w-12" wordmarkClassName="font-display text-2xl font-black tracking-normal text-purple-950" />
           </a>
 
-          <button
-            type="button"
-            onClick={onGetStarted}
-            className="inline-flex h-10 items-center gap-2 rounded-lg bg-teal-600 px-4 text-sm font-bold text-white shadow-lg shadow-teal-900/10 transition hover:bg-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-300"
-          >
-            Use web app
-            <ArrowRight className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            <LanguageSwitcher compact />
+            <button
+              type="button"
+              onClick={onGetStarted}
+              className="inline-flex h-10 items-center gap-2 rounded-lg bg-teal-600 px-4 text-sm font-bold text-white shadow-lg shadow-teal-900/10 transition hover:bg-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-300"
+            >
+              Use web app
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       </header>
 
@@ -478,19 +510,21 @@ export default function LandingPage({ onGetStarted }: LandingPageProps) {
                   </ul>
 
                   {tier.name === 'Premium' ? (
-                    <div className="mt-6 grid gap-2 sm:grid-cols-3">
-                      {premiumPriceOptions.map((option) => (
-                        <button
-                          key={option.id}
-                          type="button"
-                          onClick={() => openPremiumCheckout(option.id)}
-                          className="min-h-20 rounded-lg border border-purple-200 bg-white px-3 py-3 text-left transition hover:border-purple-400 hover:bg-purple-50 focus:outline-none focus:ring-2 focus:ring-purple-300"
-                        >
-                          <span className="block text-xs font-black text-slate-500">{option.label}</span>
-                          <span className="mt-1 block text-xl font-black text-purple-950">{option.price}</span>
-                          <span className="mt-0.5 block text-[10px] font-bold text-slate-500">{option.detail}</span>
-                        </button>
-                      ))}
+                    <div className="mt-6 space-y-3">
+                      <div className="grid gap-2 sm:grid-cols-3">
+                        {regionalPremiumPrices.map((option) => (
+                          <button
+                            key={option.id}
+                            type="button"
+                            onClick={() => openPremiumCheckout(option.id, undefined, pricingRegion)}
+                            className="min-h-20 rounded-lg border border-purple-200 bg-white px-3 py-3 text-left transition hover:border-purple-400 hover:bg-purple-50 focus:outline-none focus:ring-2 focus:ring-purple-300"
+                          >
+                            <span className="block text-xs font-black text-slate-500">{option.label}</span>
+                            <span className="mt-1 block text-xl font-black text-purple-950">{option.price}</span>
+                            <span className="mt-0.5 block text-[10px] font-bold text-slate-500">{option.detail}</span>
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   ) : (
                     <button
@@ -636,7 +670,7 @@ export default function LandingPage({ onGetStarted }: LandingPageProps) {
       </main>
 
       {showWaitlistPopup && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/40 px-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/40 px-4 py-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-sm">
           <div className="w-full max-w-md rounded-lg bg-white p-6 shadow-2xl">
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -657,15 +691,15 @@ export default function LandingPage({ onGetStarted }: LandingPageProps) {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <form onSubmit={handlePopupSignup} className="mt-5 space-y-3">
-              <label htmlFor="waitlist-email" className="sr-only">Email address</label>
-              <input
-                id="waitlist-email"
-                type="email"
-                required
-                value={popupEmail}
-                onChange={(event) => setPopupEmail(event.target.value)}
-                placeholder="you@example.com"
+              <form onSubmit={handlePopupSignup} className="mt-5 space-y-3">
+                <label htmlFor="waitlist-email" className="sr-only">Email address</label>
+                <input
+                  id="waitlist-email"
+                  type="email"
+                  required={!waitlistUrl}
+                  value={popupEmail}
+                  onChange={(event) => setPopupEmail(event.target.value)}
+                  placeholder="you@example.com"
                 className="h-12 w-full rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-950 outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-200"
               />
               <button
@@ -675,13 +709,24 @@ export default function LandingPage({ onGetStarted }: LandingPageProps) {
                 Join waitlist
                 <ArrowRight className="h-4 w-4" />
               </button>
+              {waitlistUrl && (
+                <a
+                  href={waitlistUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block text-center text-xs font-bold text-teal-800 underline"
+                  onClick={closeWaitlistPopup}
+                >
+                  Open full waitlist form
+                </a>
+              )}
             </form>
           </div>
         </div>
       )}
 
       {!cookieChoice && (
-        <div className="fixed bottom-4 left-4 right-4 z-[70] mx-auto max-w-4xl rounded-lg border border-slate-200 bg-white p-4 shadow-2xl shadow-slate-900/15">
+        <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom,0px))] left-4 right-4 z-[70] mx-auto max-w-4xl rounded-lg border border-slate-200 bg-white p-4 shadow-2xl shadow-slate-900/15">
           <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <div className="flex items-start gap-3">
               <Cookie className="mt-0.5 h-5 w-5 shrink-0 text-teal-700" />
